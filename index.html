@@ -711,9 +711,9 @@ function renderManage(){const el=$('#v-manage');
     $('#mq').oninput=e=>{MQ=e.target.value;drawM()};$('#mgf').onchange=e=>{MGF=e.target.value;drawM()};
     el.onclick=e=>{const sb=e.target.closest('[data-ms]');if(sb){const k=sb.dataset.ms;MS=MS.k===k?{k,d:-MS.d}:{k,d:1};drawM();return}
       const rb=e.target.closest('[data-rk]');if(rb){const c=S.contacts.find(x=>x.id===rb.dataset.id);if(!c)return;const g=rb.dataset.rk;if(c.grade===g)return;c.grade=g;c.gradeEdited=true;save();rb.parentElement.querySelectorAll('[data-rk]').forEach(b=>b.classList.toggle('on',b.dataset.rk===g));renderUp();return}
-      const db=e.target.closest('[data-mdel]');if(db){const c=S.contacts.find(x=>x.id===db.dataset.mdel);if(!c)return;const t=S.touches.filter(x=>x.cid===c.id),i=S.contacts.indexOf(c);
+      const db=e.target.closest('[data-mdel]');if(db){const c=S.contacts.find(x=>x.id===db.dataset.mdel);if(!c)return;ask2('Delete '+name(c)+'?','Delete',()=>{const t=S.touches.filter(x=>x.cid===c.id),i=S.contacts.indexOf(c);
         S.contacts.splice(i,1);S.touches=S.touches.filter(x=>x.cid!==c.id);S.contacts.forEach(x=>{if(x.spouseId===c.id)delete x.spouseId});save();db.closest('tr').remove();renderUp();
-        toast(name(c)+' deleted',()=>{S.contacts.splice(i,0,c);S.touches.push(...t);save();drawM();renderUp()})}}}
+        toast(name(c)+' deleted',()=>{S.contacts.splice(i,0,c);S.touches.push(...t);save();drawM();renderUp()})},name(c))}}}
   $('#mq').value=MQ;$('#mgf').value=MGF;drawM()}
 function drawM(){const q=MQ.trim().toLowerCase();
   let L=S.contacts.filter(c=>(!MGF||c.grade===MGF)&&(!q||[c.first,c.last,c.spouse].join(' ').toLowerCase().includes(q)));
@@ -811,6 +811,7 @@ const SYNC=window.SYNC=(()=>{
   return{boot,card,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
 })();
 /* ---------- confirm ---------- */
+function ask2(msg,yes,fn,who){ask(msg,yes,()=>setTimeout(()=>ask('Second check: '+(who||'this contact')+' and all their history will be gone for good. Delete now?','Yes, delete for good',fn),30))}
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
 /* ---------- geocoding ---------- */
@@ -968,8 +969,8 @@ document.addEventListener('click',e=>{
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
   if(k==='selall'){const all=SHOWN.every(id=>SELS.has(id));SHOWN.forEach(id=>all?SELS.delete(id):SELS.add(id));renderPeople()}
-  if(k==='seldel'&&SELS.size){const ids=[...SELS];ask('Delete '+ids.length+' contact'+(ids.length===1?'':'s')+' and their history? This cannot be undone unless you have a backup.','Delete '+ids.length,()=>{delContacts(ids);SEL=false})}
-  if(k==='delall')ask('Delete all '+S.contacts.length+' contacts and their history? Your goals and items of value stay. Tap Back up everything first if you might want them back.','Delete all contacts',()=>delContacts(S.contacts.map(c=>c.id)));
+  if(k==='seldel'&&SELS.size){const ids=[...SELS];ask2('Delete '+ids.length+' contact'+(ids.length===1?'':'s')+' and their history? This cannot be undone unless you have a backup.','Delete '+ids.length,()=>{delContacts(ids);SEL=false},ids.length+' contact'+(ids.length===1?'':'s'))}
+  if(k==='delall')ask2('Delete all '+S.contacts.length+' contacts and their history? Your goals and items of value stay. Tap Back up everything first if you might want them back.','Delete all contacts',()=>delContacts(S.contacts.map(c=>c.id)),'All '+S.contacts.length+' contacts');
   if(k==='icsnew')exportICS(true);
   if(k==='gaddall')gAddAll();
   if(k==='signin')SYNC.showGate();
@@ -984,7 +985,7 @@ document.addEventListener('click',e=>{
   if(k==='backup')share('sphere-backup-'+TODAY()+'.json',JSON.stringify(S),'application/json');
   if(k==='unsample'){const ids=new Set(S.contacts.filter(c=>c.sample).map(c=>c.id));S.contacts=S.contacts.filter(c=>!c.sample);S.touches=S.touches.filter(t=>!ids.has(t.cid));save();render();toast('Sample contacts removed')}
   if(k==='wipe')ask('This erases every contact and touch on this phone. Make a backup first if you might want them.','Erase everything',()=>{S=structuredClone(DEF);save();render()});
-  if(k==='delc'){const id=pane.dataset.cid;const c=S.contacts.find(x=>x.id===id);ask('Delete '+name(c)+' and their history?','Delete',()=>{S.contacts=S.contacts.filter(x=>x.id!==id);S.touches=S.touches.filter(t=>t.cid!==id);save();render()})}
+  if(k==='delc'){const id=pane.dataset.cid;const c=S.contacts.find(x=>x.id===id);ask2('Delete '+name(c)+' and their history?','Delete',()=>{S.contacts=S.contacts.filter(x=>x.id!==id);S.touches=S.touches.filter(t=>t.cid!==id);save();render()},name(c))}
 });
 
 /* ---------- import / export ---------- */
