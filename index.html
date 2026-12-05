@@ -858,10 +858,13 @@ function renderMap(){
   if(S.mapSort==='grade')near.sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
   else if(S.mapSort==='group')near.sort((a,b)=>gname(a.c).localeCompare(gname(b.c))||rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
   else near.sort((a,b)=>ME?a.d-b.d:(rank(a.c.grade)-rank(b.c.grade)));
-  const nq=($('#nearq').value||'').trim().toLowerCase();if(nq)near=near.filter(({c})=>[c.first,c.last,c.spouse,c.address].join(' ').toLowerCase().includes(nq));
+  const nq=($('#nearq').value||'').trim().toLowerCase();
+  if(nq){const hit=c=>[c.first,c.last,c.spouse,c.address,c.email,c.phone,c.tags].join(' ').toLowerCase().includes(nq);
+    near=S.contacts.filter(hit).map(c=>({c,s:st(c),d:c.lat&&ME?km(ME,c):null}));
+    near.sort((a,b)=>(!!b.c.lat-!!a.c.lat)||(a.d!=null&&b.d!=null?a.d-b.d:0)||rank(a.c.grade)-rank(b.c.grade))}
   near=near.slice(0,40);
   $('#neartxt').textContent=(S.mapSort==='grade'?'by rating':S.mapSort==='group'?'by group':ME?'closest first':'tap Find me to sort by distance')+' · '+placed.length+' on map';
-  $('#near').innerHTML=near.length?`<div class="card">${near.map(({c,s,d})=>rowHTML(c,(s.p222?'<span class="tag">2-2-2</span> ':s.due?'<span class="tag">due</span> ':'')+(s.by.popby?'Last pop-by '+ago(days(s.by.popby,TODAY())):'No pop-by yet'),`${d!=null?`<span class="dist">${fmtKm(d)}</span>`:''}<input type="checkbox" class="chk" data-rt="${esc(c.id)}" ${ROUTE.includes(c.id)?'checked':''} aria-label="Add to route">`)).join('')}</div>`:'<p class="small">Nobody to show yet.</p>';
+  $('#near').innerHTML=near.length?`<div class="card">${near.map(({c,s,d})=>rowHTML(c,(s.p222?'<span class="tag">2-2-2</span> ':s.due?'<span class="tag">due</span> ':'')+(s.by.popby?'Last pop-by '+ago(days(s.by.popby,TODAY())):'No pop-by yet'),c.lat?`${d!=null?`<span class="dist">${fmtKm(d)}</span>`:''}<input type="checkbox" class="chk" data-rt="${esc(c.id)}" ${ROUTE.includes(c.id)?'checked':''} aria-label="Add to route">`:c.address?`<button class="btn sm" data-geo1="${esc(c.id)}">${c.geoFail?'Address not found':'Put on map'}</button>`:'<span class="tag">no address</span>')).join('')}</div>`:'<p class="small">Nobody to show yet.</p>';
   $('#routebar').hidden=!ROUTE.length;
   $('#routeG').textContent=`Route ${ROUTE.length} stop${ROUTE.length>1?'s':''} in Google Maps`;
 }
@@ -917,6 +920,7 @@ document.addEventListener('click',e=>{
   const pf=e.target.closest('[data-ppf]');if(pf){const f=(S.follow||[]).find(x=>x.id===pf.dataset.ppf);if(f){const old=f.due;f.due=addD(TODAY(),1);save();render();toast('Moved to tomorrow',()=>{f.due=old;save();render()})}return}
   const pc=e.target.closest('[data-ppc]');if(pc){const id=pc.dataset.ppc;S.snooze=S.snooze||{};const old=S.snooze[id];S.snooze[id]=addD(TODAY(),1);save();render();toast('Moved to tomorrow',()=>{if(old)S.snooze[id]=old;else delete S.snooze[id];save();render()});return}
   const fx=e.target.closest('[data-fdx]');if(fx){const f=(S.follow||[]).find(x=>x.id===fx.dataset.fdx);if(f){S.follow=S.follow.filter(x=>x!==f);save();render();if(sheet.classList.contains('on')&&pane.dataset.cid===f.cid)openContact(f.cid);toast('Follow-up removed',()=>{S.follow.push(f);save();render();if(sheet.classList.contains('on')&&pane.dataset.cid===f.cid)openContact(f.cid)})}return}
+  const g1=e.target.closest('[data-geo1]');if(g1){const c=S.contacts.find(x=>x.id===g1.dataset.geo1);if(c&&c.geoFail){openContact(c.id);toast('Check the address spelling and include the city, then try again');delete c.geoFail;save()}else if(c)geocode([c]);return}
   const lg=e.target.closest('[data-log]');if(lg){logTouch(lg.dataset.log,lg.dataset.ty);return}
   const g=e.target.closest('[data-gf]');if(g){GF=g.dataset.gf;renderPeople();return}
   const mg=e.target.closest('[data-mg]');if(mg){const g=mg.dataset.mg;let M=S.mapGrades||[];M=M.includes(g)?M.filter(x=>x!==g):[...M,g];S.mapGrades=M;save();renderMap();return}
