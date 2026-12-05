@@ -237,6 +237,7 @@ input[type=text],input[type=tel],input[type=email],input[type=password],input[ty
   <div class="filters" id="mapf"></div>
   <p class="prog" id="geoprog"></p>
   <h2>Pop-bys near you <small id="neartxt"></small></h2>
+  <input type="search" id="nearq" placeholder="Search name, address or city" autocomplete="off" style="margin-bottom:10px">
   <div id="near"></div>
   <div class="bar" id="routebar" hidden><button class="btn acc" id="routeG">Route all in Google Maps</button><button class="btn" id="routeA">Next stop in Apple Maps</button><button class="btn ghost" id="routeClr">Clear</button></div>
 </section>
@@ -446,6 +447,7 @@ function renderPeople(){
    (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
 }
 $('#q').oninput=renderPeople;
+$('#nearq').oninput=()=>renderMap();
 
 /* ---------- contact sheet ---------- */
 const sheet=$('#sheet'),pane=$('#pane');
@@ -841,8 +843,8 @@ function renderMap(){
   $('#dueOnly').textContent='Due only: '+(S.dueOnly?'on':'off');
   if(!S.mapV2){S.mapV2=1;S.mapSort='dist';S.mapGrades=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D')}
   const MG=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D');
-  $('#mapf').innerHTML=(S.groups.length?`<select id="mapGroup" aria-label="Group" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none"><option value="">All groups</option>${S.groups.map(g=>`<option value="${esc(g.id)}" ${S.mapGroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`:'')+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('');
-  const mgs=$('#mapGroup');if(mgs)mgs.onchange=()=>{S.mapGroup=mgs.value;save();renderMap();fit()};
+  $('#mapf').innerHTML=''+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('');
+  S.mapGroup='';
   S.mapSort='dist';
   let L_=S.contacts.filter(c=>MG.includes(c.grade)&&(!S.mapGroup||(c.groups||[]).includes(S.mapGroup))).map(c=>({c,s:st(c)}));
   if(S.dueOnly)L_=L_.filter(x=>x.s.due||x.s.p222);
@@ -858,6 +860,7 @@ function renderMap(){
   if(S.mapSort==='grade')near.sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
   else if(S.mapSort==='group')near.sort((a,b)=>gname(a.c).localeCompare(gname(b.c))||rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
   else near.sort((a,b)=>ME?a.d-b.d:(rank(a.c.grade)-rank(b.c.grade)));
+  const nq=($('#nearq').value||'').trim().toLowerCase();if(nq)near=near.filter(({c})=>[c.first,c.last,c.spouse,c.address].join(' ').toLowerCase().includes(nq));
   near=near.slice(0,40);
   $('#neartxt').textContent=(S.mapSort==='grade'?'by rating':S.mapSort==='group'?'by group':ME?'closest first':'tap Find me to sort by distance')+' · '+placed.length+' on map';
   $('#near').innerHTML=near.length?`<div class="card">${near.map(({c,s,d})=>rowHTML(c,(s.p222?'<span class="tag">2-2-2</span> ':s.due?'<span class="tag">due</span> ':'')+(s.by.popby?'Last pop-by '+ago(days(s.by.popby,TODAY())):'No pop-by yet'),`${d!=null?`<span class="dist">${fmtKm(d)}</span>`:''}<input type="checkbox" class="chk" data-rt="${esc(c.id)}" ${ROUTE.includes(c.id)?'checked':''} aria-label="Add to route">`)).join('')}</div>`:'<p class="small">Nobody to show yet.</p>';
