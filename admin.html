@@ -44,7 +44,14 @@ textarea{width:100%;min-height:150px;padding:10px;border:1px solid var(--line);b
   <p class="small" style="margin-top:0">Use the email and password of the Sphere owner account.</p>
   <form id="gf"><label>Email or username<input id="gem" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
   <label>Password<input id="gpw" type="password" autocomplete="current-password" required></label>
+  <label id="gcodel" hidden>Code from your authenticator app<input id="gcode" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="12" placeholder="6-digit code or a backup code"></label>
   <p class="err" id="gerr"></p><button class="btn pri" style="width:100%">Sign in</button></form>
+</div>
+
+<div class="card gate" id="tfa" hidden style="max-width:460px">
+  <h2>Turn on 2-step sign-in</h2>
+  <p class="small" style="margin-top:0">The owner pages need a code from an authenticator app (Google Authenticator, Microsoft Authenticator or the iPhone Passwords app) as well as your password.</p>
+  <div id="tfabody"></div>
 </div>
 
 <div id="app" hidden>
@@ -89,10 +96,10 @@ async function derive(pw,salt){const base=await crypto.subtle.importKey('raw',ne
   const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhx(salt),iterations:310000},base,512));return hx(bits.slice(0,32))}
 let token=sessionStorage.getItem('sphere-admin')||'';
 async function call(path,body){const r=await fetch(API+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
-  const j=await r.json().catch(()=>({}));if(r.status===401&&path!=='login'){signOut('Please sign in again.');throw new Error('Please sign in again.')}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+  const j=await r.json().catch(()=>({}));if(r.status===401&&path!=='login'){signOut('Please sign in again.');throw new Error('Please sign in again.')}if(!r.ok){const e=new Error(j.error||('Error '+r.status));e.twofa=!!j.twofa;e.setup2fa=!!j.setup2fa;throw e}return j}
 function tempPw(){const w='abcdefghjkmnpqrstuvwxyz23456789',a=crypto.getRandomValues(new Uint8Array(12));let s='';for(let i=0;i<12;i++){s+=w[a[i]%w.length];if(i===3||i===7)s+='-'}return s}
 function newCreds(pw){const salt=hx(crypto.getRandomValues(new Uint8Array(16)));return derive(pw,salt).then(auth=>({salt,auth}))}
-function signOut(msg){if(token)fetch(API+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});token='';sessionStorage.removeItem('sphere-admin');$('#app').hidden=true;$('#out').hidden=true;$('#gate').hidden=false;$('#gerr').textContent=msg||''}
+function signOut(msg){$('#tfa').hidden=true;$('#gcodel').hidden=true;$('#gcode').value='';if(token)fetch(API+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});token='';sessionStorage.removeItem('sphere-admin');$('#app').hidden=true;$('#out').hidden=true;$('#gate').hidden=false;$('#gerr').textContent=msg||''}
 const fmtD=d=>d?new Date(d+'T12:00').toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}):'';
 const ago=t=>{if(!t)return'never';const d=Math.floor((Date.now()-t)/864e5);return d<1?'today':d===1?'yesterday':d+' days ago'};
 let rows=[];
@@ -101,12 +108,12 @@ async function load(){const j=await call('admin/customers');rows=j.customers;$('
   $('#sup').textContent+=j.cardOn?' Card payments are on: customers who pay by card are marked paid automatically. Use Mark paid for e-Transfers.':' Card payments are off until the Stripe keys are added in Cloudflare (see SETUP.md).';
   $('#list').innerHTML=rows.map((c,i)=>{const st=c.effective,label=st==='trial'?'Trial to '+fmtD(c.trialEnds):st==='paused'&&c.status==='trial'?'Trial ended '+fmtD(c.trialEnds):st[0].toUpperCase()+st.slice(1);
     return`<tr><td><b>${esc(c.name||c.email)}</b>${c.name?`<div class="small">${esc(c.email)}</div>`:''}</td>
-    <td><span class="pill p-${st}">${esc(label)}</span>${c.card?`<div class="small">Pays by card${c.paidThrough?', paid to '+esc(fmtD(c.paidThrough)):''}</div>`:c.hasCard&&c.paidThrough?`<div class="small">Card stopped, paid to ${esc(fmtD(c.paidThrough))}</div>`:''}${c.lastPay?`<div class="small">Last card payment ${esc(c.lastPay)}</div>`:''}${c.mustChange?'<div class="small">Has not signed in yet</div>':''}</td>
+    <td><span class="pill p-${st}">${esc(label)}</span>${c.card?`<div class="small">Pays by card${c.paidThrough?', paid to '+esc(fmtD(c.paidThrough)):''}</div>`:c.hasCard&&c.paidThrough?`<div class="small">Card stopped, paid to ${esc(fmtD(c.paidThrough))}</div>`:''}${c.lastPay?`<div class="small">Last card payment ${esc(c.lastPay)}</div>`:''}${c.mustChange?'<div class="small">Has not signed in yet</div>':''}<div class="small">${c.twofa?'2-step sign-in on':'2-step sign-in off'}</div></td>
     <td class="small">Signed in ${ago(c.lastSeen)}<br>${c.saved?'Contacts saved '+ago(c.saved):'No contacts saved yet'}</td>
     <td><div class="acts">${st==='paused'?`<button class="btn sm" data-a="resume" data-i="${i}">Resume</button>`:`<button class="btn sm" data-a="pause" data-i="${i}">Pause</button>`}
     ${c.status==='trial'||st==='paused'?`<button class="btn sm" data-a="trial" data-i="${i}">Set trial end</button>`:''}
     ${c.status!=='active'||st==='paused'?`<button class="btn sm" data-a="paid" data-i="${i}">Mark paid</button>`:''}
-    <button class="btn sm" data-a="reset" data-i="${i}">Reset password</button><button class="btn sm danger" data-a="delete" data-i="${i}">Delete</button></div></td></tr>`}).join('')||'<tr><td colspan="4" class="small">No customers yet. Add one above.</td></tr>'}
+    <button class="btn sm" data-a="reset" data-i="${i}">Reset password</button>${c.twofa?`<button class="btn sm" data-a="reset2fa" data-i="${i}">Turn off 2-step</button>`:''}<button class="btn sm danger" data-a="delete" data-i="${i}">Delete</button></div></td></tr>`}).join('')||'<tr><td colspan="4" class="small">No customers yet. Add one above.</td></tr>'}
 function welcome(c,pw,isReset){$('#wtext').value=`Hi ${(c.name||'').split(' ')[0]||'there'},\n\n${isReset?'Your Sphere password has been reset.':'Your Sphere account is ready. Sphere keeps track of your sphere of influence: who to call, notes, pop-bys and key dates.'}\n\n1. On your iPhone, open this link in Safari: ${APP}\n2. Tap the Share button, then "Add to Home Screen".\n3. Sign in with:\n   Email: ${c.email}\n   Temporary password: ${pw}\n4. You'll pick your own password right away. Keep it safe: it locks your contacts, so nobody (not even me) can read them.\n${isReset?'\nYour contacts come back from your phone or computer after you sign in there.\n':''}\nOn a computer, the same link works in any browser.`;$('#welcome').hidden=false;$('#welcome').scrollIntoView({behavior:'smooth'})}
 $('#wcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wtext').value);$('#wcopy').textContent='Copied'}catch(e){$('#wtext').select()}setTimeout(()=>$('#wcopy').textContent='Copy message',1500)};
 $('#wclose').onclick=()=>{$('#welcome').hidden=true;$('#wtext').value=''};
@@ -117,20 +124,39 @@ $('#list').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;c
     else if(a==='trial'){const d=prompt('Trial ends on (YYYY-MM-DD):',c.trialEnds||new Date(Date.now()+14*864e5).toISOString().slice(0,10));if(!d)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return alert('Use the form YYYY-MM-DD.');await call('admin/status',{email:c.email,status:'trial',trialEnds:d})}
     else if(a==='reset'){if(!confirm('Give '+(c.name||c.email)+' a new temporary password?\n\nTheir contacts stored in the cloud are locked with the old password, so they are cleared. Their phone or computer still has a copy and puts it back after they sign in.'))return;
       const pw=tempPw();await call('admin/reset',{email:c.email,...await newCreds(pw)});welcome(c,pw,true)}
+    else if(a==='reset2fa'){if(!confirm('Turn off 2-step sign-in for '+(c.name||c.email)+'?\n\nDo this only when they lost their phone and their backup codes. They sign in with just their password and can turn it on again under More.'))return;await call('admin/reset2fa',{email:c.email})}
     else if(a==='delete'){if(prompt('This deletes '+(c.name||c.email)+'\'s account and stored contacts for good. Type DELETE to confirm.')!=='DELETE')return;await call('admin/delete',{email:c.email})}
     await load()}catch(x){alert(x.message)}};
 $('#nf').onsubmit=async e=>{e.preventDefault();$('#nerr').textContent='';const c={name:$('#nname').value.trim(),email:$('#nem').value.trim().toLowerCase(),trialEnds:$('#ntrial').value};
   const btn=e.submitter||$('#nf button');btn.disabled=true;
   try{const pw=tempPw();await call('admin/create',{...c,...await newCreds(pw)});$('#nf').reset();defTrial();welcome(c,pw,false);await load()}catch(x){$('#nerr').textContent=x.message}finally{btn.disabled=false}};
 $('#gf').onsubmit=async e=>{e.preventDefault();$('#gerr').textContent='';const email=$('#gem').value.trim().toLowerCase(),pw=$('#gpw').value;
-  try{const p=await call('prelogin',{email});const auth=await derive(pw,p.salt);const j=await call('login',{email,auth});
+  try{const p=await call('prelogin',{email});const auth=await derive(pw,p.salt);const code=$('#gcodel').hidden?'':$('#gcode').value.trim();
+    let j;try{j=await call('login',{email,auth,...(code?{code}:{})})}catch(x){if(x.twofa){$('#gcodel').hidden=false;$('#gerr').textContent=code?x.message:'';$('#gcode').value='';$('#gcode').focus();return}throw x}
     if(j.role!=='owner'){token=j.token;signOut('This page is only for the Sphere owner. Customers use the app itself.');return}
-    token=j.token;sessionStorage.setItem('sphere-admin',token);$('#gpw').value='';show()}
+    token=j.token;sessionStorage.setItem('sphere-admin',token);$('#gpw').value='';$('#gcode').value='';$('#gcodel').hidden=true;
+    if(!j.twofa){setup2fa(auth);return}show()}
   catch(x){$('#gerr').textContent=x.message==='Failed to fetch'?'Could not reach the Sphere service.':x.message}};
+/* ---- 2-step sign-in setup for the owner ---- */
+const loadQr=()=>window.qrcode?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='qr.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the QR code. Use the setup key instead.'));document.head.appendChild(s)});
+function qrSvg(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let d='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))d+='M'+(c+4)+' '+(r+4)+'h1v1h-1z';
+  return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+8} ${n+8}" width="210" height="210" shape-rendering="crispEdges" role="img" aria-label="QR code for your authenticator app"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+async function setup2fa(auth){$('#gate').hidden=true;$('#app').hidden=true;$('#out').hidden=false;$('#tfa').hidden=false;const box=$('#tfabody');box.innerHTML='<p class="small">Loading…</p>';
+  try{const j=await call('2fa/start',{auth});let qr='';try{await loadQr();qr=qrSvg(j.uri)}catch(x){qr='<p class="small">'+esc(x.message)+'</p>'}
+    box.innerHTML=`<p>1. Scan this with the authenticator app on your phone:</p><div style="text-align:center">${qr}</div>
+    <p class="small">On the phone itself? <a href="${esc(j.uri)}">Open in my authenticator app</a>. Or type this setup key into the app:<br><b style="font:600 15px ui-monospace,Menlo,monospace;letter-spacing:.06em;word-break:break-all">${esc(j.secret.match(/.{1,4}/g).join(' '))}</b></p>
+    <form id="tf2"><label>2. Type the 6-digit code the app shows<input id="tf3" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p class="err" id="tferr"></p><button class="btn pri">Turn on</button></form>`;
+    $('#tf2').onsubmit=async e=>{e.preventDefault();$('#tferr').textContent='';try{const k=await call('2fa/enable',{code:$('#tf3').value.trim()});
+      const t='Sphere backup codes (owner)\nEach code works once.\n\n'+k.backups.join('\n');
+      box.innerHTML=`<p><b>2-step sign-in is on.</b> Save these backup codes in your password manager. If you lose your phone, each one gets you in once.</p><textarea readonly id="tbk" style="font:600 16px/1.6 ui-monospace,Menlo,monospace;min-height:200px">${esc(t)}</textarea>
+      <p><button class="btn pri" id="tbcp">Copy codes</button> <button class="btn" id="tbok">I saved them</button></p><p class="small">They are only shown now. You can make new ones in the Sphere app under More.</p>`;
+      $('#tbcp').onclick=async()=>{try{await navigator.clipboard.writeText(t);$('#tbcp').textContent='Copied'}catch(_){$('#tbk').select()}};
+      $('#tbok').onclick=()=>{$('#tfa').hidden=true;show()}}catch(x){$('#tferr').textContent=x.message}}}
+  catch(x){box.innerHTML='<p class="err">'+esc(x.message)+'</p>'}}
 $('#out').onclick=()=>signOut('Signed out.');
 async function show(){$('#gate').hidden=true;$('#app').hidden=false;$('#out').hidden=false;try{await load()}catch(x){}}
 const defTrial=()=>$('#ntrial').value=new Date(Date.now()+14*864e5).toISOString().slice(0,10);defTrial();
-if(token)call('me').then(j=>j.role==='owner'?show():signOut()).catch(()=>{});
+if(token)call('me').then(j=>j.role==='owner'&&j.twofa?show():signOut(j.role==='owner'?'Sign in again to set up 2-step sign-in.':'')).catch(()=>{});
 })();
 </script>
 </body>

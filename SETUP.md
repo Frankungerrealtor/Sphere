@@ -27,6 +27,8 @@ Everyone signs in with an email and password. Contacts are encrypted in the brow
 | `STRIPE_WEBHOOK_SECRET` | Secret | Signing secret of the webhook below (starts with `whsec_`). |
 | `RESEND_API_KEY` | Secret | Optional. Turns on the "Forgot password" email. From resend.com › API Keys. |
 | `MAIL_FROM` | Secret | The address reset emails come from, on a domain verified in Resend (for example `sphere@yourdomain.com`). |
+| `TWOFA_NAME` | Text | Optional. The name shown in authenticator apps. Default `Sphere`. |
+| `OWNER_2FA_RESET` | Text | Only if the owner loses their phone and backup codes: set it to the owner's email, sign in with the password (2-step sign-in turns off), then delete it and set 2-step sign-in up again. |
 | `ALLOWED_ORIGINS` | Text | Other web addresses allowed to call the service (the GitHub Pages copy). Set in `wrangler.jsonc`. |
 
 ## Card payments (Stripe)
@@ -36,6 +38,14 @@ Everyone signs in with an email and password. Contacts are encrypted in the brow
 3. Add the three `STRIPE_` secrets above to the Worker.
 
 Customers then see **Pay by card** under More › Account. A paid card marks them Active with a paid-through date, every month, with no Mark paid needed. If card payments stop, the account keeps working until 7 days after the paid-through date, then pauses. **Mark paid** is still how you record e-Transfers, and it also clears an overdue card.
+
+## 2-step sign-in
+
+Accounts can add a code from an authenticator app (Google Authenticator, Microsoft Authenticator, the iPhone Passwords app) under More › Account › **Turn on 2-step sign-in**: scan the QR code (or open the link on the phone, or type the setup key), type the 6-digit code, and save the 10 backup codes. After that, signing in on a device (and the Forgot password link) needs the code too. Each backup code works once.
+
+- **Owner:** required. `/admin.html` won't run owner actions until it's on, and walks the owner through setting it up after sign-in. The owner can move it to a new phone but can't turn it off. Lost phone and backup codes: see `OWNER_2FA_RESET` above.
+- **Customers:** optional. They can turn it off with their password and a code. If they lose their phone and backup codes, the owner uses **Turn off 2-step** on their row in `/admin.html` (or the `reset2fa` action through the shared admin console), and they sign in with just their password.
+- The server keeps each account's authenticator secret to check codes. 2-step sign-in only guards sign-in: contacts stay locked with the password as before.
 
 ## Sign-ins are email addresses
 
@@ -61,4 +71,4 @@ App files that copies include are listed in `deploy/files.json`. Add any new app
 
 ## Shared admin console
 
-Frank's Deal Manager has one owner page for both products at `https://deals.<subdomain>.workers.dev/admin`. Its Sphere tab reaches this Worker through a Cloudflare service binding to the `Admin` entrypoint in `cloud/worker.js` (binding `SPHERE` on the `deals` Worker, added by its build). Only Workers on the same Cloudflare account can use a service binding, so there is no secret to set. It runs the same `admin/*` actions as `/admin.html`, as the owner. On Frank's own `sphere` Worker, `/admin` now redirects to that console (`ADMIN_URL` in `wrangler.jsonc`). Copies made with `deploy/build.mjs` don't set it, so their owners keep `/admin.html`.
+Frank's Deal Manager has one owner page for both products at `https://deals.<subdomain>.workers.dev/admin`. Its Sphere tab reaches this Worker through a Cloudflare service binding to the `Admin` entrypoint in `cloud/worker.js` (binding `SPHERE` on the `deals` Worker, added by its build). Only Workers on the same Cloudflare account can use a service binding, so there is no secret to set. It runs the same `admin/*` actions as `/admin.html`, as the owner (including `reset2fa`). That console has its own sign-in, so the owner 2-step requirement in this Worker does not cover it; it has to be added in the console itself. On Frank's own `sphere` Worker, `/admin` now redirects to that console (`ADMIN_URL` in `wrangler.jsonc`). Copies made with `deploy/build.mjs` don't set it, so their owners keep `/admin.html`.

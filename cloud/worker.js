@@ -38,6 +38,30 @@ function same(a, b) {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
+// ---------- 2-step sign-in (authenticator app codes, RFC 6238: SHA-1, 6 digits, 30 seconds) ----------
+// The server keeps each account's authenticator secret so it can check codes. It only gates sign-in: the contacts
+// stay locked with the password as before. Backup codes are stored only as hashes and each works once.
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32 = bytes => { let bits = 0, v = 0, out = ''; for (const b of bytes) { v = (v << 8) | b; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } if (bits) out += B32[(v << (5 - bits)) & 31]; return out; };
+const unb32 = s => { let bits = 0, v = 0; const out = []; for (const c of String(s).toUpperCase().replace(/[^A-Z2-7]/g, '')) { v = (v << 5) | B32.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } return new Uint8Array(out); };
+async function totpAt(secret, step) {
+  const key = await crypto.subtle.importKey('raw', unb32(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const msg = new Uint8Array(8); let x = step; for (let i = 7; i >= 0; i--) { msg[i] = x & 255; x = Math.floor(x / 256); }
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', key, msg)), o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
+}
+// The time step a 6-digit code matches (allowing 30 seconds of clock drift either way), or 0. A step at or before
+// `after` was already used, so the same code can't be used twice.
+async function totpStep(secret, code, after) {
+  if (!/^\d{6}$/.test(code)) return 0;
+  const now = Math.floor(Date.now() / 30000);
+  for (const s of [now, now - 1, now + 1]) if (s > (after || 0) && same(await totpAt(secret, s), code)) return s;
+  return 0;
+}
+const BACKUP_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newBackups = () => Array.from({ length: 10 }, () => { const a = crypto.getRandomValues(new Uint8Array(8)); let s = ''; for (let i = 0; i < 8; i++) { s += BACKUP_ABC[a[i] % BACKUP_ABC.length]; if (i === 3) s += '-'; } return s; });
+const normBackup = c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 function cors(req, env) {
   const origin = req.headers.get('Origin') || '';
   const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -99,7 +123,8 @@ export class Store extends DurableObject {
     // Columns added when Sphere became a multi-customer service. Older stores get them here.
     const cols = new Set(this.sql.exec('PRAGMA table_info(users)').toArray().map(c => c.name));
     for (const [c, def] of [['role', "TEXT DEFAULT 'customer'"], ['status', "TEXT DEFAULT 'active'"], ['trial_ends', "TEXT DEFAULT ''"], ['must_change', 'INTEGER DEFAULT 0'], ['name', "TEXT DEFAULT ''"], ['last_seen', 'INTEGER DEFAULT 0'],
-      ['stripe_customer', "TEXT DEFAULT ''"], ['stripe_sub', "TEXT DEFAULT ''"], ['paid_through', "TEXT DEFAULT ''"], ['last_export', 'INTEGER DEFAULT 0']])
+      ['stripe_customer', "TEXT DEFAULT ''"], ['stripe_sub', "TEXT DEFAULT ''"], ['paid_through', "TEXT DEFAULT ''"], ['last_export', 'INTEGER DEFAULT 0'],
+      ['totp', "TEXT DEFAULT ''"], ['totp_new', "TEXT DEFAULT ''"], ['totp_step', 'INTEGER DEFAULT 0'], ['backups', "TEXT DEFAULT ''"]])
       if (!cols.has(c)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${c} ${def}`);
     // The earliest account is the owner if none is marked yet (stores made before owners existed).
     if (!this.one("SELECT email FROM users WHERE role='owner'")) {
@@ -131,9 +156,37 @@ export class Store extends DurableObject {
     return t;
   }
   support() { return txt(this.env.SUPPORT, 200); }
+  // Checks a 2-step code for an account that has it on: a 6-digit code from the authenticator app, or a backup code
+  // (each backup code works once).
+  async secondOk(u, code) {
+    code = String(code || '').trim().replace(/\s+/g, '');
+    if (/^\d{6}$/.test(code)) {
+      const st = await totpStep(u.totp, code, u.totp_step);
+      if (st) this.sql.exec('UPDATE users SET totp_step=? WHERE email=?', st, u.email);
+      return !!st;
+    }
+    const n = normBackup(code); if (n.length !== 8) return false;
+    let list = []; try { list = JSON.parse(u.backups || '[]'); } catch {}
+    const h = await sha('sphere-backup:' + n), i = list.findIndex(x => same(x, h));
+    if (i < 0) return false;
+    list.splice(i, 1); this.sql.exec('UPDATE users SET backups=? WHERE email=?', JSON.stringify(list), u.email);
+    return true;
+  }
+  backupsLeft(u) { try { return JSON.parse(u.backups || '[]').length; } catch { return 0; } }
+  async saveBackups(email) { const codes = newBackups(); this.sql.exec('UPDATE users SET backups=? WHERE email=?', JSON.stringify(await Promise.all(codes.map(c => sha('sphere-backup:' + normBackup(c))))), email); return codes; }
+  clear2fa(email) { this.sql.exec("UPDATE users SET totp='', totp_new='', totp_step=0, backups='' WHERE email=?", email); }
+  // Asks for the 2-step code when the account has it on. Returns an error response, or null when it's fine to go on.
+  async need2fa(u, code, k) {
+    if (!u.totp) return null;
+    if (!String(code || '').trim()) return json({ error: 'Type the 6-digit code from your authenticator app.', twofa: true }, 401);
+    if (this.limited(k, 8, 15)) return err('Too many wrong tries. Wait 15 minutes.', 429);
+    if (!(await this.secondOk(u, code))) { this.hit(k, 15); return json({ error: 'That code didn\'t work. Use the newest code in your authenticator app, or one of your backup codes.', twofa: true }, 401); }
+    return null;
+  }
   info(u) {
     return { email: u.email, name: u.name || '', role: u.role, status: effective(u), trialEnds: u.trial_ends || '', mustChange: !!u.must_change, support: this.support(),
-      card: this.cardOn(), hasCard: !!u.stripe_customer, cardActive: !!u.stripe_sub && u.stripe_sub !== 'ended', paidThrough: u.paid_through || '', isEmail: EMAIL_RE.test(u.email) };
+      card: this.cardOn(), hasCard: !!u.stripe_customer, cardActive: !!u.stripe_sub && u.stripe_sub !== 'ended', paidThrough: u.paid_through || '', isEmail: EMAIL_RE.test(u.email),
+      twofa: !!u.totp, backupsLeft: u.totp ? this.backupsLeft(u) : 0 };
   }
   cardOn() { return !!(this.env.STRIPE_SECRET_KEY && this.env.STRIPE_PRICE_ID); }
   mailOn() { return !!(this.env.RESEND_API_KEY && this.env.MAIL_FROM); }
@@ -196,7 +249,7 @@ export class Store extends DurableObject {
   }
   // Runs one admin/<action> request as the owner account (for the Admin entrypoint above).
   async adminCall(action, body) {
-    if (!/^[a-z]{2,20}$/.test(action)) return { status: 400, data: { error: 'Bad request.' } };
+    if (!/^[a-z0-9]{2,20}$/.test(action)) return { status: 400, data: { error: 'Bad request.' } };
     const owner = this.one("SELECT * FROM users WHERE role='owner'");
     if (!owner) return { status: 409, data: { error: 'Sphere has no owner account yet.' } };
     const req = new Request('https://sphere.internal/api/admin/' + action, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -240,6 +293,8 @@ export class Store extends DurableObject {
       if (!r || r.exp < Date.now()) return err('This reset link has expired or was already used. Ask for a new one.', 410);
       if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth))) return err('Bad request.');
       const u = this.one('SELECT * FROM users WHERE email=?', r.email); if (!u) return err('This reset link has expired or was already used. Ask for a new one.', 410);
+      // A reset link alone is not enough for an account with 2-step sign-in: the code is needed too.
+      const stop = await this.need2fa(u, b.code, 'login:' + u.email); if (stop) return stop;
       // Contacts saved online were locked with the old password and can't be opened any more, so they are
       // cleared. The person's phone or computer puts its own copy back once they sign in.
       const hsalt = rand(16);
@@ -283,6 +338,11 @@ export class Store extends DurableObject {
       if (this.limited(k, 8, 15)) return err('Too many wrong tries. Wait 15 minutes.', 429);
       const u = this.one('SELECT * FROM users WHERE email=?', email);
       if (!u || !same(await sha(u.hsalt + String(b.auth || '')), u.hash)) { this.hit(k, 15); return err('That email or password didn\'t work.', 401); }
+      // Owner locked out of 2-step sign-in (lost phone and backup codes): set the OWNER_2FA_RESET variable in Cloudflare to
+      // the owner's email, sign in with the password, then delete the variable and set 2-step sign-in up again.
+      const off = String(this.env.OWNER_2FA_RESET || '').trim().toLowerCase();
+      if (u.totp && u.role === 'owner' && off && off === u.email) { this.clear2fa(u.email); u.totp = ''; }
+      const stop = await this.need2fa(u, b.code, k); if (stop) return stop;
       this.sql.exec('DELETE FROM tries WHERE k=?', k);
       this.sql.exec('DELETE FROM sessions WHERE exp<?', Date.now());
       return json({ token: await this.newSession(email), ...this.info(u) });
@@ -321,11 +381,51 @@ export class Store extends DurableObject {
       return json({ ver: nv, updated: now });
     }
 
+    // ---------- 2-step sign-in ----------
+    if (path.startsWith('2fa/') && b) {
+      const k = 'login:' + me.email;
+      if (this.limited(k, 8, 15)) return err('Too many wrong tries. Wait 15 minutes.', 429);
+      const pwOk = async () => { if (same(await sha(me.hsalt + String(b.auth || '')), me.hash)) return true; this.hit(k, 15); return false; };
+      const codeOk = async () => { if (await this.secondOk(me, b.code)) return true; this.hit(k, 15); return false; };
+      if (path === '2fa/start') {
+        // Moving 2-step sign-in to a new phone needs a code from the old one (or a backup code) as well as the password.
+        if (!(await pwOk())) return err('Your password is not right.', 403);
+        if (me.totp && !(await codeOk())) return err('That code didn\'t work. Use a code from your current authenticator app or a backup code.', 403);
+        const secret = b32(crypto.getRandomValues(new Uint8Array(20)));
+        this.sql.exec('UPDATE users SET totp_new=? WHERE email=?', secret, me.email);
+        const issuer = txt(this.env.TWOFA_NAME, 40) || 'Sphere';
+        return json({ secret, uri: 'otpauth://totp/' + encodeURIComponent(issuer + ':' + me.email) + '?secret=' + secret + '&issuer=' + encodeURIComponent(issuer) + '&algorithm=SHA1&digits=6&period=30' });
+      }
+      if (path === '2fa/enable') {
+        if (!me.totp_new) return err('Start again: tap Set up 2-step sign-in.', 400);
+        const st = await totpStep(me.totp_new, String(b.code || '').trim(), 0);
+        if (!st) { this.hit(k, 15); return err('That code didn\'t work. Type the 6-digit code your authenticator app shows for this account now.', 403); }
+        this.sql.exec("UPDATE users SET totp=totp_new, totp_new='', totp_step=? WHERE email=?", st, me.email);
+        const codes = await this.saveBackups(me.email);
+        // Other devices signed in before 2-step sign-in was turned on have to sign in again with a code.
+        const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+        this.sql.exec('DELETE FROM sessions WHERE email=? AND token<>?', me.email, await sha(t));
+        return json({ ok: true, backups: codes });
+      }
+      if (!me.totp) return err('2-step sign-in is not on for this account.', 400);
+      if (path === '2fa/backups') {
+        if (!(await codeOk())) return err('That code didn\'t work.', 403);
+        return json({ ok: true, backups: await this.saveBackups(me.email) });
+      }
+      if (path === '2fa/off') {
+        if (me.role === 'owner') return err('The owner account has to keep 2-step sign-in on. To move it to a new phone, use Set up on a new phone.', 403);
+        if (!(await pwOk())) return err('Your password is not right.', 403);
+        if (!(await codeOk())) return err('That code didn\'t work.', 403);
+        this.clear2fa(me.email);
+        return json({ ok: true });
+      }
+    }
+
     if (path === 'email' && b) {
       // Change the sign-in to an email address. Contacts are not tied to it, so nothing is lost.
       const ne = String(b.newEmail || '').trim().toLowerCase();
       if (!EMAIL_RE.test(ne) || ne.length > 120) return err('Type a full email address.');
-      if (!same(await sha(me.hsalt + String(b.auth || '')), me.hash)) return err('Your password is not right.', 401);
+      if (!same(await sha(me.hsalt + String(b.auth || '')), me.hash)) return err('Your password is not right.', 403);
       if (ne === me.email) return json({ ok: true, email: ne });
       if (this.one('SELECT email FROM users WHERE email=?', ne)) return err('Another account already uses that email.', 409);
       for (const t of ['users', 'vaults', 'sessions', 'payments', 'resets']) this.sql.exec(`UPDATE ${t} SET email=? WHERE email=?`, ne, me.email);
@@ -351,7 +451,7 @@ export class Store extends DurableObject {
     if (path === 'password' && b) {
       // Re-encrypted data and the new sign-in check arrive together.
       if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth)) || typeof b.data !== 'string' || b.data.length > MAX_VAULT) return err('Bad request.');
-      if (!same(await sha(me.hsalt + String(b.oldAuth || '')), me.hash)) return err('Your current password is not right.', 401);
+      if (!same(await sha(me.hsalt + String(b.oldAuth || '')), me.hash)) return err('Your current password is not right.', 403);
       const hsalt = rand(16), cur = this.one('SELECT ver FROM vaults WHERE email=?', me.email), nv = (cur ? cur.ver : 0) + 1;
       this.sql.exec('UPDATE users SET salt=?,hsalt=?,hash=?,must_change=0 WHERE email=?', b.salt, hsalt, await sha(hsalt + b.auth), me.email);
       this.sql.exec('INSERT OR REPLACE INTO vaults(email,ver,data,updated) VALUES(?,?,?,?)', me.email, nv, b.data, Date.now());
@@ -362,14 +462,17 @@ export class Store extends DurableObject {
     // ---------- owner only ----------
     if (path.startsWith('admin/')) {
       if (me.role !== 'owner') return err('Only the owner can do that.', 403);
+      // The owner pages need 2-step sign-in. (The admin console on the Deal Manager calls in through the Admin
+      // entrypoint, asOwner, and has its own sign-in.)
+      if (!asOwner && !me.totp) return json({ error: 'Turn on 2-step sign-in for the owner account first.', setup2fa: true }, 403);
       const a = path.slice(6);
       if (a === 'customers') {
-        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,u.stripe_customer,u.stripe_sub,u.paid_through,u.last_export,v.updated,LENGTH(v.data) size,
+        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,u.stripe_customer,u.stripe_sub,u.paid_through,u.last_export,u.totp,v.updated,LENGTH(v.data) size,
           (SELECT amount||' on '||date(at/1000,'unixepoch') FROM payments p WHERE p.email=u.email ORDER BY at DESC LIMIT 1) lastpay
           FROM users u LEFT JOIN vaults v ON v.email=u.email WHERE u.role!='owner' ORDER BY u.created`).toArray();
         return json({ customers: rows.map(r => ({ email: r.email, name: r.name || '', status: r.status, effective: effective(r), trialEnds: r.trial_ends || '',
           mustChange: !!r.must_change, created: r.created, lastSeen: r.last_seen || 0, saved: r.updated || 0, size: r.size || 0,
-          card: !!r.stripe_sub && r.stripe_sub !== 'ended', hasCard: !!r.stripe_customer, paidThrough: r.paid_through || '', lastPay: r.lastpay || '', lastExport: r.last_export || 0 })), support: this.support(), cardOn: this.cardOn(), mailOn: this.mailOn() });
+          card: !!r.stripe_sub && r.stripe_sub !== 'ended', hasCard: !!r.stripe_customer, paidThrough: r.paid_through || '', lastPay: r.lastpay || '', lastExport: r.last_export || 0, twofa: !!r.totp })), support: this.support(), cardOn: this.cardOn(), mailOn: this.mailOn() });
       }
       if (!b) return err('Bad request.');
       const email = String(b.email || '').trim().toLowerCase();
@@ -401,6 +504,12 @@ export class Store extends DurableObject {
         const hsalt = rand(16);
         this.sql.exec('UPDATE users SET salt=?,hsalt=?,hash=?,must_change=1 WHERE email=?', b.salt, hsalt, await sha(hsalt + b.auth), email);
         this.sql.exec('DELETE FROM vaults WHERE email=?', email);
+        this.sql.exec('DELETE FROM sessions WHERE email=?', email);
+        return json({ ok: true });
+      }
+      if (a === 'reset2fa') {
+        // The customer lost their phone and backup codes: turn 2-step sign-in off so they can sign in with the password.
+        this.clear2fa(email);
         this.sql.exec('DELETE FROM sessions WHERE email=?', email);
         return json({ ok: true });
       }
