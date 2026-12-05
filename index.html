@@ -285,7 +285,7 @@ const GRADES=['A+','A','B','C','D'];
 const GDESC={'A+':'Sends referrals and will again','A':'Would refer if asked','B':'Could refer, needs nurturing','C':'Not yet a referral source','D':'Remove from the plan'};
 const gcls=g=>'g-'+(g==='A+'?'Ap':g||'C');
 const TT={note:'Note',call:'Call',popby:'Pop-by',iov:'Item of value',meeting:'Met up',referral:'Referral'};
-const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':180,'D':0},dueOnly:false,groups:[],mapGrades:['A+','A','B','C'],mapGroup:'',mapSort:'dist',follow:[],snooze:{}};
+const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':120,'D':0},dueOnly:false,groups:[],mapGrades:['A+','A','B','C'],mapGroup:'',mapSort:'dist',follow:[],snooze:{}};
 let S=load();
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.contacts)return Object.assign(structuredClone(DEF),j)}catch(e){}return structuredClone(DEF)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}try{window.SYNC&&SYNC.dirty()}catch(e){}}
@@ -321,7 +321,7 @@ function st(c){
 function suggest(c,s){
   if(s.p222)return s.p222.type;
   const sinceT=ty=>s.by[ty]?days(s.by[ty],TODAY()):9999;
-  if((c.grade==='A+'||c.grade==='A')&&c.lat&&sinceT('popby')>=90)return'popby';
+  if((c.grade==='A+'||c.grade==='A')&&c.lat&&sinceT('popby')>=30)return'popby';
   if(c.grade!=='C'&&c.phone&&sinceT('call')>=Math.max(30,s.cad||30))return'call';
   return'note';
 }
@@ -354,6 +354,7 @@ const BLANKD=d=>!d||d==='1900-01-01'||/^0{4}/.test(d);
 function cleanDates(){for(const c of S.contacts){for(const k of ['birthday','spouseBday','wedding','anniv'])if(c[k]&&BLANKD(c[k]))c[k]='';for(const k of (c.kids||[]))if(k.birthday&&BLANKD(k.birthday))k.birthday=''}}
 function render(){
   cleanDates();
+  if(!S.cad2){S.cad2=1;S.cadence=Object.assign({},S.cadence,{'A+':30,'A':60,'B':90,'C':120})}
   buildIx();
   $('#sub').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+' · '+S.contacts.length+' in your sphere';
   renderUp();
@@ -391,7 +392,12 @@ function todayPlan(){
   const L=S.contacts.filter(c=>c.grade!=='D'&&!used.has(c.id)&&!(sn[c.id]>t)).map(c=>({c,s:st(c)}));
   const p2=L.filter(x=>x.s.p222&&x.s.p222.due<=0).sort((a,b)=>a.s.p222.due-b.s.p222.due);
   const du=L.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
-  const quota={};for(const k in cols)quota[k]=Math.max(1,Math.ceil((S.goals[k]||0)/5))-doneT(k)-cols[k].length;
+  const isA=c=>(c.grade==='A+'||c.grade==='A')&&(c.lat||c.address);
+  const pbDays=c=>{const o=IX[c.id];return o&&o.by.popby?days(o.by.popby,t):9999};
+  const pbDue=S.contacts.filter(c=>isA(c)&&!(sn[c.id]>t)&&pbDays(c)>=30).sort((a,b)=>rank(a.grade)-rank(b.grade)||pbDays(b)-pbDays(a));
+  const nA=S.contacts.filter(isA).length;
+  const quota={};for(const k in cols)quota[k]=Math.max(1,Math.ceil((S.goals[k]||0)/5),k==='popby'?Math.ceil(nA/20):0)-doneT(k)-cols[k].length;
+  for(const c of pbDue){if(quota.popby<=0)break;if(used.has(c.id))continue;const d=pbDays(c);quota.popby--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols.popby.push({c,ty:'popby',why:'Monthly pop-by · '+(d>=9999?'no pop-by yet':'last one '+ago(d))})}
   for(const {c,s} of p2){if(used.has(c.id))continue;const ty=s.p222.type,k=ty==='meeting'?'popby':ty;if(!cols[k]||quota[k]<=0)continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty,why:'New contact 2-2-2: '+(['note','call','meet'][s.p222.i])+(s.p222.due<0?', '+(-s.p222.due)+'d late':', due today')})}
   for(const {c,s} of du){if(used.has(c.id))continue;const ty=suggest(c,s);if(!cols[ty]||quota[ty]<=0)continue;quota[ty]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[ty].push({c,ty,why:s.hasTouch?'Last touch '+ago(s.since):'No touches yet'})}
   const can={call:c=>!!telv(c.phone),popby:c=>!!(c.lat||c.address),note:()=>true};
@@ -438,7 +444,7 @@ function delContacts(ids){ids=new Set(ids);S.contacts=S.contacts.filter(c=>!ids.
 function renderPeople(){
   const q=$('#q').value.trim().toLowerCase();
   const counts={};for(const c of S.contacts)counts[c.grade]=(counts[c.grade]||0)+1;
-  $('#gf').innerHTML=['All',...GRADES,'Due','New'].map(g=>`<button class="${GF===g?'on':''}" data-gf="${g}">${g}${GRADES.includes(g)?' · '+(counts[g]||0):''}</button>`).join('')+S.groups.map(g=>`<button class="${GF==='g:'+g.id?'on':''}" data-gf="g:${esc(g.id)}">${esc(g.name)} · ${S.contacts.filter(c=>(c.groups||[]).includes(g.id)).length}</button>`).join('')+`<button data-act="groups">Manage groups</button>`;
+  $('#gf').innerHTML=['All',...GRADES,'Due','New'].map(g=>`<button class="${GF===g?'on':''}" data-gf="${g}">${g}${GRADES.includes(g)?' · '+(counts[g]||0):''}</button>`).join('')+S.groups.map(g=>`<button class="${GF==='g:'+g.id?'on':''}" data-gf="g:${esc(g.id)}">${esc(g.name)} · ${S.contacts.filter(c=>(c.groups||[]).includes(g.id)).length}</button>`).join('');
   let L=S.contacts.map(c=>({c,s:st(c)}));
   if(GRADES.includes(GF))L=L.filter(x=>x.c.grade===GF);
   if(GF==='Due')L=L.filter(x=>x.s.due||x.s.p222);
