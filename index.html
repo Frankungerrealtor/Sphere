@@ -271,6 +271,7 @@ input[type=text],input[type=tel],input[type=email],input[type=password],input[ty
 <form id="gform2"><label class="f" id="geml">Email<input type="text" id="gem" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label class="f" id="gpwl">Password<input type="password" id="gpw" autocomplete="current-password" minlength="8"></label>
 <label class="f" id="gpw2l" hidden>Password again<input type="password" id="gpw2" autocomplete="new-password"></label>
+<label class="f" id="gcodel" hidden>Code from your authenticator app<input type="text" id="gcode" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="12" placeholder="6-digit code or a backup code"></label>
 <label class="f" id="ginvl" hidden>Invite code <span style="font-weight:400">(only if someone invited you)</span><input type="text" id="ginv" autocomplete="off"></label>
 <p class="small" id="gerr" style="color:#d23b2a;min-height:1.2em;margin:0 0 8px"></p>
 <button class="btn pri" type="submit" id="gbtn" style="width:100%">Sign in</button></form>
@@ -815,7 +816,7 @@ const SYNC=window.SYNC=(()=>{
   async function open(str){const [iv,ct]=str.split('.');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getKey(),unb64(ct));return JSON.parse(new TextDecoder().decode(pt))}
   async function call(path,opt={}){const r=await fetch(api()+'/api/'+path,{...opt,headers:{'Content-Type':'application/json',...(A&&A.token?{Authorization:'Bearer '+A.token}:{})}});const j=await r.json().catch(()=>({}));if(r.status===401&&A&&path!=='login'){signedOut('Please sign in again.')}return{r,j}}
   const keep=()=>{try{localStorage.setItem(AK,JSON.stringify(A))}catch(e){}};
-  const plan=j=>{if(!A||!j)return;for(const k of['role','plan','trialEnds','support','name','card','hasCard','cardActive','paidThrough','isEmail'])if(j[k]!==undefined)A[k]=j[k];if(j.status)A.plan=j.status;if(A.plan!=='paused')A.paused=0;keep()};
+  const plan=j=>{if(!A||!j)return;for(const k of['role','plan','trialEnds','support','name','card','hasCard','cardActive','paidThrough','isEmail','twofa','backupsLeft'])if(j[k]!==undefined)A[k]=j[k];if(j.status)A.plan=j.status;if(A.plan!=='paused')A.paused=0;keep()};
   const planLine=()=>!A?'':A.plan==='paused'?`<p class="small" style="color:#d23b2a;font-weight:600">This account is paused, so changes are not being saved to your account.${A.support?' Contact '+esc(A.support)+'.':''}</p>`:A.plan==='trial'&&A.trialEnds?`<p class="small">Free trial until <b>${esc(new Date(A.trialEnds+'T12:00').toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}))}</b>.${A.support?' To keep going after that, contact '+esc(A.support)+'.':''}</p>`:'';
   const payLine=()=>{if(!A||A.role==='owner'||!A.card)return'';
     const thru=A.paidThrough?new Date(A.paidThrough+'T12:00').toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}):'';
@@ -866,7 +867,9 @@ const SYNC=window.SYNC=(()=>{
     $('#gswap').textContent=m==='in'?'New here? Create an account':'Have an account? Sign in';
     $('#gsub').textContent=m==='in'?'Your contacts, synced and locked with your password.':m==='set'?'You signed in with a temporary password. Pick your own now. It locks your contacts, so keep it safe.':m==='forgot'?(resetOn?'Type the email you sign in with. We will email you a link to choose a new password.':'Password reset by email is not switched on yet.'+(SUPPORT_TXT()?' Contact '+SUPPORT_TXT()+' to reset it.':' Ask whoever set up your account to reset it.')):m==='reset'?'Pick a new password. Contacts saved online were locked with the old one, so this device (and any other you use Sphere on) puts its copy back when you sign in.':'Pick a password you will remember. It locks your contacts, so keep it safe and keep backups.';
     $('#gbtn').hidden=m==='forgot'&&!resetOn;
-    $('#gpw').autocomplete=m==='in'?'current-password':'new-password';if(m==='set')$('#gpw').value='';$('#gerr').textContent=''}
+    $('#gpw').autocomplete=m==='in'?'current-password':'new-password';if(m==='set')$('#gpw').value='';$('#gerr').textContent='';$('#gcodel').hidden=true;$('#gcode').value=''}
+  // The account has 2-step sign-in on: show the code box and ask for the code.
+  function askCode(j){$('#gcodel').hidden=false;const c=$('#gcode');if(c.value&&j.error)$('#gerr').textContent=j.error;else $('#gerr').textContent='';c.value='';$('#gsub').textContent='Open your authenticator app and type the 6-digit code for Sphere. Lost your phone? Use one of your backup codes.';setTimeout(()=>c.focus(),50)}
   let supportTxt='';const SUPPORT_TXT=()=>supportTxt;
   function showGate(msg,ok){$('#gate').hidden=false;setMode(resetTok?'reset':accounts===false?'up':'in');if(msg){$('#gerr').textContent=msg;if(ok)$('#gerr').style.color='var(--ok,#1f7a4f)'}}
   function hideGate(){$('#gate').hidden=true}
@@ -882,11 +885,13 @@ const SYNC=window.SYNC=(()=>{
       if(mode!=='in'&&pw!==$('#gpw2').value){$('#gerr').textContent='The two passwords do not match.';return}
       $('#gbtn').disabled=true;$('#gbtn').textContent=mode==='in'?'Signing in…':mode==='set'?'Saving…':'Creating…';
       try{if(mode==='in'){const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email})});const d=await derive(pw,pj.salt);
-          const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Sign-in failed');
+          const code=$('#gcodel').hidden?'':$('#gcode').value.trim();
+          const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth,...(code?{code}:{})})});if(j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Sign-in failed');
           if(j.mustChange){temp={email:j.email,token:j.token,auth:d.auth,info:j,pw};$('#gpw2').value='';setMode('set');return}
           await afterLogin(j.email,j.token,d.raw,false,j)}
         else if(mode==='reset'){const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const d=await derive(pw,salt);
-          const {r,j}=await call('reset',{method:'POST',body:JSON.stringify({token:resetTok,salt,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Could not reset the password');
+          const code=$('#gcodel').hidden?'':$('#gcode').value.trim();
+          const {r,j}=await call('reset',{method:'POST',body:JSON.stringify({token:resetTok,salt,auth:d.auth,...(code?{code}:{})})});if(j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Could not reset the password');
           resetTok='';history.replaceState(null,'',location.pathname+location.search);await afterLogin(j.email,j.token,d.raw,true,j);toast('New password saved. You are signed in.')}
         else if(mode==='set'){if(!temp)throw new Error('Sign in again with your temporary password.');
           if(pw===temp.pw)throw new Error('Pick a password different from the temporary one.');
@@ -927,7 +932,47 @@ const SYNC=window.SYNC=(()=>{
     if(!A)return`<p style="margin-top:0">You are using Sphere on this device only. Sign in to keep your contacts in sync on all your devices.</p><button class="btn pri" data-act="signin">Sign in or create account</button>`;
     return`<p style="margin-top:0">Signed in as <b>${esc(A.email)}</b>. Changes save to your account and show up on your other devices.</p>${A.isEmail===false?`<p class="small" style="font-weight:600">You sign in with a username. Switch to your email address so Forgot password can email you a reset link.</p><div class="btns"><button class="btn pri" data-act="chemail">Use my email to sign in</button></div>`:''}${planLine()}${payLine()}${A.role==='owner'?`<p><a class="btn" href="${esc(api())}/admin" target="_blank" rel="noopener">Manage customer accounts</a></p>`:''}<p class="small" id="syncStat">${esc(A.status||(A.synced?'Last synced '+new Date(A.synced).toLocaleString():'Not synced yet'))}</p>
       <div class="btns"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="chpw">Change password</button><button class="btn ghost" data-act="signout">Sign out</button></div>
+      <h4 style="margin:16px 0 4px">2-step sign-in</h4>${A.twofa?`<p class="small" style="margin-top:0">On. Signing in on a new device needs your password and a code from your authenticator app.${A.backupsLeft!=null?' You have <b>'+A.backupsLeft+'</b> backup code'+(A.backupsLeft===1?'':'s')+' left.':''}</p><div class="btns"><button class="btn" data-act="tfacodes">New backup codes</button><button class="btn" data-act="tfa">Set up on a new phone</button>${A.role==='owner'?'':'<button class="btn ghost" data-act="tfaoff">Turn off</button>'}</div>`
+        :`<p class="small" style="margin-top:0">${A.role==='owner'?'Required for the owner pages. ':'Optional. '}Adds a code from an authenticator app (like Google Authenticator) when you sign in on a new device, so a stolen password alone can't get in.</p><div class="btns"><button class="btn pri" data-act="tfa">Turn on 2-step sign-in</button></div>`}
       <p class="small">Your contacts are locked with your password before they leave this device, so nobody else can read them. If you forget your password, Forgot password lets you pick a new one and this device puts your contacts back. Keep a backup now and then.</p>`}
+  /* ---------- 2-step sign-in ---------- */
+  const loadQr=()=>window.qrcode?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='qr.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the QR code. Use the setup key instead.'));document.head.appendChild(s)});
+  function qrSvg(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount();let d='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))d+='M'+(c+4)+' '+(r+4)+'h1v1h-1z';
+    return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+8} ${n+8}" width="210" height="210" shape-rendering="crispEdges" role="img" aria-label="QR code for your authenticator app"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+  async function tfaCall(path,body){const {r,j}=await call('2fa/'+path,{method:'POST',body:JSON.stringify(body)});if(!r.ok)throw new Error(j.error||'Something went wrong');return j}
+  async function authFor(pw){const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email:A.email})});return(await derive(pw,pj.salt)).auth}
+  function showBackups(codes,title){openSheet(`<div class="hd"><h3>${esc(title)}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+    <p style="margin-top:0">Save these backup codes somewhere safe, like your password manager. If you lose your phone, each code gets you in once instead of an authenticator code.</p>
+    <pre id="tbk" style="font:600 17px/1.7 ui-monospace,Menlo,monospace;background:#f3f5f8;border-radius:10px;padding:12px 16px;columns:2;margin:0 0 12px">${codes.map(esc).join('\n')}</pre>
+    <div class="btns"><button class="btn pri" id="tbcp">Copy codes</button><button class="btn" id="tbdl">Download</button><button class="btn" data-act="close">I saved them</button></div>
+    <p class="small">These replace any backup codes you had before. They are only shown now.</p>`);
+    const txtc='Sphere backup codes for '+A.email+'\nEach code works once.\n\n'+codes.join('\n');
+    $('#tbcp').onclick=async()=>{try{await navigator.clipboard.writeText(txtc);toast('Backup codes copied')}catch(e){toast('Select the codes and copy them')}};
+    $('#tbdl').onclick=()=>share('sphere-backup-codes.txt',txtc,'text/plain')}
+  async function twofa(){const on=!!A.twofa;
+    openSheet(`<div class="hd"><h3>${on?'Move 2-step sign-in to a new phone':'Turn on 2-step sign-in'}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+    <form id="tf1"><p style="margin-top:0">You need an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or the iPhone Passwords app.</p>
+    <label class="f">Your Sphere password<input type="password" id="tf0" autocomplete="current-password" required></label>
+    ${on?'<label class="f">Code from your current authenticator app<input type="text" id="tfc" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or a backup code" required></label>':''}
+    <p class="small" id="tferr" style="color:#d23b2a;min-height:1.2em"></p><button class="btn pri" type="submit">Next</button></form>`);
+    $('#tf1').onsubmit=async e=>{e.preventDefault();$('#tferr').textContent='';const btn=e.submitter||$('#tf1 button');btn.disabled=true;
+      try{const j=await tfaCall('start',{auth:await authFor($('#tf0').value),...(on?{code:$('#tfc').value.trim()}:{})});let qr='';try{await loadQr();qr=qrSvg(j.uri)}catch(x){qr='<p class="small">'+esc(x.message)+'</p>'}
+        openSheet(`<div class="hd"><h3>Add Sphere to your authenticator app</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+        <form id="tf2"><p style="margin-top:0"><b>On a computer:</b> scan this code with your phone's authenticator app.</p><div style="text-align:center;margin:6px 0 10px">${qr}</div>
+        <p><b>On this phone:</b> <a class="btn" href="${esc(j.uri)}">Open in my authenticator app</a></p>
+        <p class="small">Or type this setup key into the app by hand:<br><b style="font:600 15px ui-monospace,Menlo,monospace;letter-spacing:.06em;word-break:break-all">${esc(j.secret.match(/.{1,4}/g).join(' '))}</b></p>
+        <label class="f">Then type the 6-digit code the app shows<input type="text" id="tf3" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+        <p class="small" id="tferr2" style="color:#d23b2a;min-height:1.2em"></p><button class="btn pri" type="submit">Turn on</button></form>`);
+        $('#tf2').onsubmit=async ev=>{ev.preventDefault();$('#tferr2').textContent='';try{const k=await tfaCall('enable',{code:$('#tf3').value.trim()});A.twofa=true;A.backupsLeft=k.backups.length;keep();
+          const c=$('#syncCard');if(c)c.innerHTML=card();showBackups(k.backups,'2-step sign-in is on');toast('2-step sign-in is on')}catch(x){$('#tferr2').textContent=x.message}}}
+      catch(x){$('#tferr').textContent=x.message;btn.disabled=false}}}
+  function twofaCodes(){openSheet(`<div class="hd"><h3>New backup codes</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="tbf"><p style="margin-top:0">Your old backup codes stop working.</p>
+    <label class="f">Code from your authenticator app<input type="text" id="tbc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><p class="small" id="tberr" style="color:#d23b2a;min-height:1.2em"></p><button class="btn pri" type="submit">Make new codes</button></form>`);
+    $('#tbf').onsubmit=async e=>{e.preventDefault();try{const j=await tfaCall('backups',{code:$('#tbc').value.trim()});A.backupsLeft=j.backups.length;keep();const c=$('#syncCard');if(c)c.innerHTML=card();showBackups(j.backups,'New backup codes')}catch(x){$('#tberr').textContent=x.message}}}
+  function twofaOff(){openSheet(`<div class="hd"><h3>Turn off 2-step sign-in</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="tof"><p style="margin-top:0">Signing in will only need your password again.</p>
+    <label class="f">Your Sphere password<input type="password" id="to0" autocomplete="current-password" required></label><label class="f">Code from your authenticator app<input type="text" id="toc" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code or a backup code" required></label>
+    <p class="small" id="toerr" style="color:#d23b2a;min-height:1.2em"></p><button class="btn danger" type="submit">Turn off</button></form>`);
+    $('#tof').onsubmit=async e=>{e.preventDefault();try{await tfaCall('off',{auth:await authFor($('#to0').value),code:$('#toc').value.trim()});A.twofa=false;A.backupsLeft=0;keep();closeSheet();const c=$('#syncCard');if(c)c.innerHTML=card();toast('2-step sign-in is off')}catch(x){$('#toerr').textContent=x.message}}}
   async function signout(){if(A&&A.dirty){try{await push()}catch(e){}}try{await call('logout',{method:'POST',body:'{}'})}catch(e){}await wipeLocal();A=null;try{localStorage.removeItem(AK);localStorage.removeItem('sphere-local-only')}catch(e){}render();showGate('Signed out. Your contacts were removed from this device and stay saved in your account.')}
   async function changePw(){openSheet(`<div class="hd"><h3>Change password</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="cpf"><label class="f">Current password<input type="password" id="cp0" autocomplete="current-password"></label><label class="f">New password<input type="password" id="cp1" autocomplete="new-password" minlength="8"></label><label class="f">New password again<input type="password" id="cp2" autocomplete="new-password"></label><p class="small" id="cperr" style="color:#d23b2a"></p><button class="btn pri" type="submit">Change password</button></form>`);
     $('#cpf').onsubmit=async e=>{e.preventDefault();const p0=$('#cp0').value,p1=$('#cp1').value;if(p1.length<8){$('#cperr').textContent='Use at least 8 characters.';return}if(p1!==$('#cp2').value){$('#cperr').textContent='The new passwords do not match.';return}
@@ -935,7 +980,7 @@ const SYNC=window.SYNC=(()=>{
         const iv=crypto.getRandomValues(new Uint8Array(12));const k2=await crypto.subtle.importKey('raw',unhx(nd.raw),'AES-GCM',false,['encrypt']);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k2,new TextEncoder().encode(JSON.stringify(S)));
         const {r,j}=await call('password',{method:'POST',body:JSON.stringify({oldAuth:old.auth,salt,auth:nd.auth,data:b64(iv)+'.'+b64(ct)})});if(!r.ok)throw new Error(j.error||'Could not change it');
         A.token=j.token;A.ver=j.ver;await setKey(nd.raw);keep();await saveLocal();closeSheet();toast('Password changed. Sign in with the new one on your other devices.')}catch(x){$('#cperr').textContent=x.message}}}
-  return{boot,card,pay,changeEmail,sealed:()=>!!(A&&api()),saveLocal,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
+  return{boot,card,pay,changeEmail,twofa,twofaCodes,twofaOff,sealed:()=>!!(A&&api()),saveLocal,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
 })();
 /* ---------- confirm ---------- */
 function ask2(msg,yes,fn,who){ask(msg,yes,()=>setTimeout(()=>ask('Second check: '+(who||'this contact')+' and all their history will be gone for good. Delete now?','Yes, delete for good',fn),30))}
@@ -1116,6 +1161,9 @@ document.addEventListener('click',e=>{
   if(k==='paycard')SYNC.pay('checkout');
   if(k==='payportal')SYNC.pay('portal');
   if(k==='chemail')SYNC.changeEmail();
+  if(k==='tfa')SYNC.twofa();
+  if(k==='tfacodes')SYNC.twofaCodes();
+  if(k==='tfaoff')SYNC.twofaOff();
   if(k==='gconnect'){const v=($('#gcid')||{}).value||'';if(!/apps\.googleusercontent\.com$/.test(v.trim())){toast('Paste the Client ID that ends in apps.googleusercontent.com');return}S.gcal={...(S.gcal||{}),clientId:v.trim()};save();GTOK=null;gPickCal()}
   if(k==='gdisc'){S.gcal={};GTOK=null;save();render();toast('Google Calendar disconnected')}
   if(k==='gpick')gPickCal();
