@@ -128,6 +128,8 @@ label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);fo
 details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 .small{font-size:13px;color:var(--mut)}
 .prog{font-size:14px;color:var(--mut);margin:6px 0}
+.chipchk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;min-height:36px}.chipchk input{width:18px;height:18px;accent-color:var(--acc)}
+.bar[hidden]{display:none}
 aside#up{display:none}
 @media(min-width:1100px){body{padding-right:356px}aside#up{display:block;position:fixed;right:16px;top:calc(var(--sat) + 96px);bottom:16px;width:324px;overflow:auto;background:var(--card);border-radius:18px;padding:14px 14px 18px;z-index:15}aside#up h2{margin:4px 4px 8px}aside#up .row{padding:10px 2px}.tup{display:none}nav.tabs{right:356px}}
 @media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
@@ -146,6 +148,7 @@ aside#up{display:none}
   <div id="mapwrap"><div id="map"></div>
     <div class="mapctl"><button class="btn pri sm" id="locate">Find me</button><button class="btn sm" id="dueOnly">Due only: off</button></div>
   </div>
+  <div class="filters" id="mapf"></div>
   <p class="prog" id="geoprog"></p>
   <h2>Pop-bys near you <small id="neartxt"></small></h2>
   <div id="near"></div>
@@ -177,7 +180,7 @@ const GRADES=['A+','A','B','C','D'];
 const GDESC={'A+':'Sends referrals and will again','A':'Would refer if asked','B':'Could refer, needs nurturing','C':'Not yet a referral source','D':'Remove from the plan'};
 const gcls=g=>'g-'+(g==='A+'?'Ap':g||'C');
 const TT={note:'Note',call:'Call',popby:'Pop-by',iov:'Item of value',meeting:'Met up',referral:'Referral'};
-const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':180,'D':0},dueOnly:false};
+const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':180,'D':0},dueOnly:false,groups:[],mapGrades:['A+','A','B','C'],mapGroup:'',mapSort:'dist'};
 let S=load();
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.contacts)return Object.assign(structuredClone(DEF),j)}catch(e){}return structuredClone(DEF)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}}
@@ -293,15 +296,16 @@ function delContacts(ids){ids=new Set(ids);S.contacts=S.contacts.filter(c=>!ids.
 function renderPeople(){
   const q=$('#q').value.trim().toLowerCase();
   const counts={};for(const c of S.contacts)counts[c.grade]=(counts[c.grade]||0)+1;
-  $('#gf').innerHTML=['All',...GRADES,'Due','New'].map(g=>`<button class="${GF===g?'on':''}" data-gf="${g}">${g}${GRADES.includes(g)?' · '+(counts[g]||0):''}</button>`).join('');
+  $('#gf').innerHTML=['All',...GRADES,'Due','New'].map(g=>`<button class="${GF===g?'on':''}" data-gf="${g}">${g}${GRADES.includes(g)?' · '+(counts[g]||0):''}</button>`).join('')+S.groups.map(g=>`<button class="${GF==='g:'+g.id?'on':''}" data-gf="g:${esc(g.id)}">${esc(g.name)} · ${S.contacts.filter(c=>(c.groups||[]).includes(g.id)).length}</button>`).join('')+`<button data-act="groups">+ Groups</button>`;
   let L=S.contacts.map(c=>({c,s:st(c)}));
   if(GRADES.includes(GF))L=L.filter(x=>x.c.grade===GF);
   if(GF==='Due')L=L.filter(x=>x.s.due||x.s.p222);
   if(GF==='New')L=L.filter(x=>x.s.p222);
-  if(q)L=L.filter(({c})=>[c.first,c.last,c.address,c.tags,c.email,c.phone,c.family,c.source].join(' ').toLowerCase().includes(q));
+  if(GF.startsWith('g:'))L=L.filter(x=>(x.c.groups||[]).includes(GF.slice(2)));
+  if(q)L=L.filter(({c})=>[c.first,c.last,c.address,c.tags,c.email,c.phone,c.family,c.source,c.spouse,...(c.groups||[]).map(id=>(S.groups.find(g=>g.id===id)||{}).name)].join(' ').toLowerCase().includes(q));
   L.sort((a,b)=>(a.c.last||a.c.first||'').localeCompare(b.c.last||b.c.first||'')||(a.c.first||'').localeCompare(b.c.first||''));
   SHOWN=L.map(x=>x.c.id);SELS=new Set([...SELS].filter(id=>S.contacts.some(c=>c.id===id)));
-  const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
+  const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm" data-act="selgroup">Add to group</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
   $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button>':''}</div>`+bar+
    (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
 }
@@ -332,6 +336,8 @@ function openContact(id){
   <p class="meta">${s.hasTouch?'Last touch <b>'+ago(s.since)+'</b>':'<b>No touches logged yet</b>'}${s.due?' <span class="tag">due</span>':''}</p>
   ${c.phone?`<p class="meta">Phone <b>${esc(c.phone)}</b></p>`:''}${c.email?`<p class="meta">Email <b>${esc(c.email)}</b></p>`:''}
   ${c.address?`<p class="meta">Address <b>${esc(c.address)}</b>${c.lat?'':' <span class="tag">not on map yet</span>'}</p>`:''}
+  ${(()=>{const sp=c.spouseId&&S.contacts.find(x=>x.id===c.spouseId);return sp?`<p class="meta">Spouse <a href="#" data-open="${esc(sp.id)}"><b>${esc(name(sp))}</b></a> <span class="chip ${gcls(sp.grade)}" style="height:20px;min-width:26px;font-size:11px">${esc(sp.grade)}</span></p>`:c.spouse?`<p class="meta">Spouse <b>${esc(c.spouse)}</b> <button class="btn sm ghost" data-mkspouse="${esc(c.id)}">Make ${esc(c.spouse)} a contact</button></p>`:''})()}
+  ${(c.groups||[]).length?`<p class="meta">Groups <b>${esc((c.groups||[]).map(id=>(S.groups.find(g=>g.id===id)||{}).name).filter(Boolean).join(', '))}</b></p>`:''}
   ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div><a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener">Add to Google Calendar</a></div>`).join('')}</div>`:''}
   ${c.source?`<p class="meta">Referred by / source <b>${esc(c.source)}</b></p>`:''}${c.tags?`<p class="meta">Tags <b>${esc(c.tags)}</b></p>`:''}
   ${c.notes?`<p class="meta" style="white-space:pre-wrap">${esc(c.notes)}</p>`:''}
@@ -349,6 +355,8 @@ pane.addEventListener('click',e=>{
   if(b.dataset.l){logTouch(cid,b.dataset.l,$('#memo').value.trim(),$('#ldate').value||TODAY());openContact(cid)}
   else if(b.dataset.del){const id=b.dataset.del,old=S.touches.find(x=>x.id===id);S.touches=S.touches.filter(x=>x.id!==id);save();render();openContact(cid);toast('Entry deleted',()=>{S.touches.push(old);save();render();openContact(cid)})}
   else if(b.dataset.edit)editContact(b.dataset.edit);
+  else if(b.dataset.mkspouse){const c=S.contacts.find(x=>x.id===b.dataset.mkspouse);const p=c.spouse.trim().split(/\s+/);const sp={id:uid(),created:TODAY(),first:p[0],last:p.length>1?p.slice(1).join(' '):c.last,grade:c.grade,address:c.address,lat:c.lat,lng:c.lng,birthday:c.spouseBday||'',wedding:c.wedding||'',anniv:c.anniv||'',spouse:c.first,spouseId:c.id,groups:[...(c.groups||[])],kids:(c.kids||[]).map(k=>({...k}))};
+    S.contacts.push(sp);c.spouseId=sp.id;save();render();toast(name(sp)+' added and linked');openContact(c.id)}
   else if(b.dataset.mapto){closeSheet();show('map');const c=S.contacts.find(x=>x.id===b.dataset.mapto);setTimeout(()=>{map&&map.setView([c.lat,c.lng],16);MK[c.id]&&MK[c.id].openPopup()},250)}
 });
 
@@ -362,21 +370,25 @@ function editContact(id){
   ${f('address','Home address','text','1234 W 12th Ave, Vancouver, BC')}
   <div class="grid2">${f('birthday','Birthday','date')}${f('wedding','Wedding anniversary','date')}</div>
   <div class="grid2">${f('anniv','Home purchase date','date')}${f('spouse','Spouse or partner','text','Name')}</div>
-  <div class="grid2">${f('spouseBday','Spouse’s birthday','date')}<span></span></div>
+  <div class="grid2">${f('spouseBday','Spouse’s birthday','date')}<label class="f">Spouse is also a contact<select name="spouseId"><option value="">Not linked</option>${S.contacts.filter(x=>x.id!==id).sort((a,b)=>(a.last||'').localeCompare(b.last||'')||(a.first||'').localeCompare(b.first||'')).map(x=>`<option value="${esc(x.id)}" ${c.spouseId===x.id?'selected':''}>${esc((x.last?x.last+', ':'')+x.first)}</option>`).join('')}</select></label></div>
+  <p class="meta" style="margin:0 0 6px"><b>Groups</b></p><div id="grpbox" class="btns" style="margin-bottom:8px">${S.groups.map(g=>`<label class="chipchk"><input type="checkbox" name="grp" value="${esc(g.id)}" ${(c.groups||[]).includes(g.id)?'checked':''}> ${esc(g.name)}</label>`).join('')}</div>
+  <div style="display:flex;gap:8px;margin-bottom:14px"><input type="text" id="newgrp" placeholder="New group, e.g. Past clients"><button class="btn sm" type="button" id="addgrp">Add</button></div>
   <p class="meta" style="margin:0 0 6px"><b>Children</b></p><div id="kids">${(c.kids||[]).map(kidRow).join('')}</div><button class="btn sm" type="button" id="addkid" style="margin-bottom:14px">Add a child</button>
   ${f('family','Other family and pets','text','Dog Biscuit, mom lives nearby')}
   <div class="grid2">${f('source','Referred by / source')}${f('tags','Tags','text','Past client, neighbour')}</div>
   <label class="f">Notes<textarea name="notes" placeholder="Interests, what they care about">${esc(c.notes||'')}</textarea></label>
   <div class="btns"><button class="btn pri" type="submit">Save</button>${id?'<button class="btn danger" type="button" data-act="delc">Delete contact</button>':''}</div></form>`);
   pane.dataset.cid=id||'';
+  $('#addgrp').onclick=()=>{const n=$('#newgrp').value.trim();if(!n)return;const g=newGroup(n);$('#grpbox').insertAdjacentHTML('beforeend',`<label class="chipchk"><input type="checkbox" name="grp" value="${esc(g.id)}" checked> ${esc(g.name)}</label>`);$('#newgrp').value=''};
   $('#addkid').onclick=()=>{$('#kids').insertAdjacentHTML('beforeend',kidRow({}));$('#kids').lastElementChild.querySelector('input').focus()};
   $('#kids').onclick=e=>{const b=e.target.closest('[data-rmkid]');if(b)b.closest('.grid2').remove()};
-  $('#cf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const kn=fd.getAll('kname'),kb=fd.getAll('kbday');fd.delete('kname');fd.delete('kbday');const d=Object.fromEntries(fd);for(const k in d)d[k]=d[k].trim();d.kids=kn.map((n,i)=>({name:n.trim(),birthday:kb[i]||''})).filter(k=>k.name||k.birthday);
+  $('#cf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const kn=fd.getAll('kname'),kb=fd.getAll('kbday');const grps=fd.getAll('grp');fd.delete('kname');fd.delete('kbday');fd.delete('grp');const d=Object.fromEntries(fd);for(const k in d)d[k]=d[k].trim();d.groups=grps;d.kids=kn.map((n,i)=>({name:n.trim(),birthday:kb[i]||''})).filter(k=>k.name||k.birthday);
     if(!d.first&&!d.last){toast('Add a name first');return}
+    const oldSp=id?c.spouseId:'';
     let x=id?c:{id:uid(),created:TODAY()};if(id&&d.grade!==c.grade)x.gradeEdited=true;
     const moved=(x.address||'')!==d.address;Object.assign(x,d);
     if(moved){delete x.lat;delete x.lng;delete x.geoFail}
-    if(!id)S.contacts.push(x);save();render();openContact(x.id);
+    if(!id)S.contacts.push(x);linkSpouse(x,oldSp);save();render();openContact(x.id);
     if(moved&&x.address)geocode([x]);
   };
 }
@@ -393,7 +405,7 @@ function datesOf(c){const nm=name(c),out=[];
   (c.kids||[]).forEach((k,i)=>{if(k.birthday)out.push({c,kind:'kid',key:'kid'+i,d:k.birthday,what:(k.name||'Child')+'’s birthday',title:'Birthday: '+(k.name||'Child')+' ('+nm+'’s child)'})});
   for(const e of out){const t=pd(TODAY());let n=pd(t.getFullYear()+e.d.slice(4));if(isNaN(n))continue;if(n<t)n=pd((t.getFullYear()+1)+e.d.slice(4));e.next=n;e.n=Math.round((n-t)/864e5);const y=+e.d.slice(0,4);e.yrs=y>1900?n.getFullYear()-y:null}
   return out.filter(e=>e.next)}
-const allDates=()=>S.contacts.flatMap(datesOf);
+const allDates=()=>{const ids=new Set(S.contacts.map(c=>c.id));return S.contacts.flatMap(datesOf).filter(e=>{const sp=e.c.spouseId;if(!sp||!ids.has(sp))return true;if(e.key==='sbday')return false;if(e.kind==='kid'||e.kind==='wed'||e.kind==='home')return e.c.id<sp;return true})};
 const upcoming=n=>allDates().filter(e=>e.n<=n).sort((a,b)=>a.n-b.n);
 function whenTxt(e){const y=e.yrs;const age=y==null?'':e.kind==='bday'||e.kind==='kid'?'turns '+y:e.kind==='wed'?y+' years married':y+(y===1?' year':' years')+' in the home';
   const d=e.next.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
@@ -438,6 +450,22 @@ function exportICS(onlyNew){const all=allDates(),sent=new Set(S.calSent||[]);con
 
 function renderUp(){const L=upcoming(30);
   $('#up').innerHTML=`<h2>Upcoming dates <small>next 30 days</small></h2>`+(L.length?L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}`,`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" aria-label="Add to Google Calendar">+ Cal</a>`)).join(''):'<p class="small" style="margin:4px">No birthdays or anniversaries in the next 30 days. Add dates to contacts to see them here.</p>')+`<button class="btn sm" data-act="godates" style="margin-top:10px">All key dates</button>`}
+function newGroup(n){let g=S.groups.find(g=>g.name.toLowerCase()===n.toLowerCase());if(!g){g={id:uid(),name:n};S.groups.push(g);save()}return g}
+function linkSpouse(x,oldSp){if(oldSp&&oldSp!==x.spouseId){const o=S.contacts.find(c=>c.id===oldSp);if(o&&o.spouseId===x.id)delete o.spouseId}
+  if(x.spouseId){const sp=S.contacts.find(c=>c.id===x.spouseId);if(!sp){delete x.spouseId;return}
+    if(sp.spouseId&&sp.spouseId!==x.id){const o=S.contacts.find(c=>c.id===sp.spouseId);if(o)delete o.spouseId}
+    sp.spouseId=x.id;if(!sp.spouse)sp.spouse=x.first;if(!x.spouse||x.spouse===x.spouseOld)x.spouse=sp.first;
+    for(const k of ['wedding','anniv'])if(x[k]&&!sp[k])sp[k]=x[k];if(!sp.spouseBday&&x.birthday)sp.spouseBday=x.birthday;if(!x.spouseBday&&sp.birthday)x.spouseBday=sp.birthday}}
+function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).includes(id)).length;
+  openSheet(`<div class="hd"><h3>${pick?'Add '+SELS.size+' to a group':'Groups'}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="gname" placeholder="New group, e.g. Past clients, Sphere, Vendors"><button class="btn pri" id="gadd">Create</button></div>
+  <div class="card">${S.groups.map(g=>`<div class="row"><div class="who"><b>${esc(g.name)}</b><span>${cnt(g.id)} contacts</span></div>${pick?`<button class="btn sm acc" data-gpick="${esc(g.id)}">Add here</button>`:`<button class="btn sm" data-gren="${esc(g.id)}">Rename</button><button class="btn sm danger" data-gdel="${esc(g.id)}">Delete</button>`}</div>`).join('')||'<p class="small">No groups yet. Create one above.</p>'}</div>
+  ${pick?'':'<p class="small">Deleting a group keeps its contacts. To add many people at once, use Select on the People tab.</p>'}`);
+  $('#gadd').onclick=()=>{const n=$('#gname').value.trim();if(!n)return;newGroup(n);render();groupsSheet(pick)};
+  pane.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.gpick){const gid=b.dataset.gpick;let n=0;for(const id of SELS){const c=S.contacts.find(x=>x.id===id);if(c){c.groups=c.groups||[];if(!c.groups.includes(gid)){c.groups.push(gid);n++}}}save();SEL=false;SELS.clear();closeSheet();pane.onclick=null;render();toast(n+' added to '+S.groups.find(g=>g.id===gid).name)}
+    if(b.dataset.gdel){const gid=b.dataset.gdel;S.groups=S.groups.filter(g=>g.id!==gid);S.contacts.forEach(c=>{if(c.groups)c.groups=c.groups.filter(x=>x!==gid)});if(S.mapGroup===gid)S.mapGroup='';if(GF==='g:'+gid)GF='All';save();render();groupsSheet(pick)}
+    if(b.dataset.gren){const g=S.groups.find(x=>x.id===b.dataset.gren);const row=b.closest('.row');row.innerHTML=`<input type="text" value="${esc(g.name)}" id="rn"><button class="btn sm pri" id="rnok">Save</button>`;$('#rn').focus();$('#rnok').onclick=ev=>{ev.stopPropagation();const v=$('#rn').value.trim();if(v)g.name=v;save();render();groupsSheet(pick)}}}}
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
@@ -483,7 +511,11 @@ $('#dueOnly').onclick=()=>{S.dueOnly=!S.dueOnly;save();renderMap()};
 function renderMap(){
   buildIx();
   $('#dueOnly').textContent='Due only: '+(S.dueOnly?'on':'off');
-  let L_=S.contacts.filter(c=>c.grade!=='D').map(c=>({c,s:st(c)}));
+  const MG=S.mapGrades||['A+','A','B','C'];
+  $('#mapf').innerHTML=GRADES.map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('')+(S.groups.length?`<select id="mapGroup" aria-label="Group" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none"><option value="">All groups</option>${S.groups.map(g=>`<option value="${esc(g.id)}" ${S.mapGroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`:'')+`<select id="mapSort" aria-label="Sort" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none">${[['dist','Sort: closest'],['grade','Sort: rating'],['group','Sort: group']].map(([v,l])=>`<option value="${v}" ${S.mapSort===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  const mgs=$('#mapGroup');if(mgs)mgs.onchange=()=>{S.mapGroup=mgs.value;save();renderMap();fit()};
+  $('#mapSort').onchange=()=>{S.mapSort=$('#mapSort').value;save();renderMap()};
+  let L_=S.contacts.filter(c=>MG.includes(c.grade)&&(!S.mapGroup||(c.groups||[]).includes(S.mapGroup))).map(c=>({c,s:st(c)}));
   if(S.dueOnly)L_=L_.filter(x=>x.s.due||x.s.p222);
   const placed=L_.filter(x=>x.c.lat);
   if(map&&layer){layer.clearLayers();MK={};
@@ -493,9 +525,12 @@ function renderMap(){
   if(!geoBusy)$('#geoprog').innerHTML=missing.length?`${missing.length} address${missing.length>1?'es are':' is'} not on the map yet. <button class="btn sm" id="geoGo">Place them</button>`:(S.contacts.some(c=>c.lat)?'':'Add home addresses to your contacts to see them here.');
   const gg=$('#geoGo');if(gg)gg.onclick=()=>geocode(S.contacts);
   let near=placed.map(x=>({...x,d:ME?km(ME,x.c):null}));
-  near.sort((a,b)=>ME?a.d-b.d:(rank(a.c.grade)-rank(b.c.grade)));
-  near=near.slice(0,25);
-  $('#neartxt').textContent=ME?'closest first':'tap Find me to sort by distance';
+  const byD=(a,b)=>ME?a.d-b.d:0;const gname=c=>{const g=S.groups.find(g=>(c.groups||[]).includes(g.id));return g?g.name:'~'};
+  if(S.mapSort==='grade')near.sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
+  else if(S.mapSort==='group')near.sort((a,b)=>gname(a.c).localeCompare(gname(b.c))||rank(a.c.grade)-rank(b.c.grade)||byD(a,b));
+  else near.sort((a,b)=>ME?a.d-b.d:(rank(a.c.grade)-rank(b.c.grade)));
+  near=near.slice(0,40);
+  $('#neartxt').textContent=(S.mapSort==='grade'?'by rating':S.mapSort==='group'?'by group':ME?'closest first':'tap Find me to sort by distance')+' · '+placed.length+' on map';
   $('#near').innerHTML=near.length?`<div class="card">${near.map(({c,s,d})=>rowHTML(c,(s.p222?'<span class="tag">2-2-2</span> ':s.due?'<span class="tag">due</span> ':'')+(s.by.popby?'Last pop-by '+ago(days(s.by.popby,TODAY())):'No pop-by yet'),`${d!=null?`<span class="dist">${fmtKm(d)}</span>`:''}<input type="checkbox" class="chk" data-rt="${esc(c.id)}" ${ROUTE.includes(c.id)?'checked':''} aria-label="Add to route">`)).join('')}</div>`:'<p class="small">Nobody to show yet.</p>';
   $('#routebar').hidden=!ROUTE.length;
   $('#routeG').textContent=`Route ${ROUTE.length} stop${ROUTE.length>1?'s':''} in Google Maps`;
@@ -543,6 +578,7 @@ document.addEventListener('click',e=>{
   const pb=e.target.closest('[data-pb]');if(pb){e.preventDefault();logTouch(pb.dataset.pb,'popby');map&&map.closePopup();return}
   const lg=e.target.closest('[data-log]');if(lg){logTouch(lg.dataset.log,lg.dataset.ty);return}
   const g=e.target.closest('[data-gf]');if(g){GF=g.dataset.gf;renderPeople();return}
+  const mg=e.target.closest('[data-mg]');if(mg){const g=mg.dataset.mg;let M=S.mapGrades||[];M=M.includes(g)?M.filter(x=>x!==g):[...M,g];S.mapGrades=M;save();renderMap();return}
   const df=e.target.closest('[data-df]');if(df){DF=df.dataset.df;renderDates();return}
   const dr=e.target.closest('[data-dr]');if(dr){DR=+dr.dataset.dr;renderDates();return}
   const a=e.target.closest('[data-act]');if(!a)return;const k=a.dataset.act;
@@ -552,6 +588,8 @@ document.addEventListener('click',e=>{
   if(k==='sample')loadSample();
   if(k==='goiov')show('more');
   if(k==='godates')show('dates');
+  if(k==='groups')groupsSheet(false);
+  if(k==='selgroup'){if(!SELS.size){toast('Tick some contacts first');}else groupsSheet(true)}
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
   if(k==='selall'){const all=SHOWN.every(id=>SELS.has(id));SHOWN.forEach(id=>all?SELS.delete(id):SELS.add(id));renderPeople()}
