@@ -1,0 +1,15 @@
+{
+  "name": "Sphere CRM",
+  "short_name": "Sphere",
+  "description": "Relationship CRM: A+ to D grading, notes, calls, pop-bys and a pop-by map.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4f5e",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

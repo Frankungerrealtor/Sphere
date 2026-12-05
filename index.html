@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Sphere">
+<meta name="theme-color" content="#0b4f5e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Sphere CRM</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, quick working tool for a realtor between showings.
+   IDEA: a sphere of influence - you at the centre, people in rings by grade.
+   PICTURE: the live day plan and the pop-by map are the picture.
+   COLOUR and TYPE: harbour teal ground for chrome, white work surface, coral for action; Figtree.
+   LAYOUT: phone-first, bottom tab bar, sheets slide up for a person. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1618);--soft:light-dark(#eef4f5,#18292e);--card:light-dark(#f4f8f9,#152428);
+--ink:light-dark(#13242a,#e6eff1);--mut:light-dark(#5a6c73,#98adb3);--line:light-dark(#dbe5e8,#24373d);
+--pri:light-dark(#0b4f5e,#64c2d4);--pri2:light-dark(#0b4f5e,#0e3a44);--acc:#ff6a3d;--ok:light-dark(#1f7a4f,#5fd09a);
+--gAp:#e8553a;--gA:#f0952a;--gB:#1b8fa3;--gC:#6f7f8c;--gD:#a9b4bd;
+--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header.top{position:sticky;top:0;z-index:20;background:var(--pri2);color:#fff;padding:calc(var(--sat) + 12px) 18px 14px}
+header.top h1{margin:0;font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+header.top p{margin:2px 0 0;opacity:.8;font-size:14px}
+main{padding:16px 16px calc(96px + var(--sab));max-width:760px;margin:0 auto}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:var(--sab)}
+nav.tabs button{border:0;background:none;padding:8px 0 10px;font-size:12px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button.on{color:var(--pri)}
+.view{display:none}.view.on{display:block}
+h2{font-size:19px;margin:22px 0 10px;font-weight:800}
+h2 small{font-weight:500;color:var(--mut);font-size:14px;margin-left:6px}
+.card{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.goal{background:var(--card);border-radius:16px;padding:12px}
+.goal b{display:block;font-size:30px;line-height:1;font-weight:800}
+.goal b span{font-size:15px;color:var(--mut);font-weight:600}
+.goal i{font-style:normal;font-size:13px;color:var(--mut);display:block;margin:4px 0 8px}
+.meter{height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.meter div{height:100%;background:var(--acc);border-radius:9px;transition:width .4s}
+.meter.done div{background:var(--ok)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:10px}
+.stats b{color:var(--ink)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .who{flex:1;cursor:pointer}
+.row .who b{display:block;font-weight:600}
+.row .who span{font-size:13px;color:var(--mut)}
+.chip{display:inline-grid;place-items:center;min-width:34px;height:26px;padding:0 7px;border-radius:8px;font-weight:800;font-size:13px;color:#fff;flex:none}
+.g-Ap{background:var(--gAp)}.g-A{background:var(--gA)}.g-B{background:var(--gB)}.g-C{background:var(--gC)}.g-D{background:var(--gD);color:#1c2a30}
+.btn{border:0;border-radius:12px;padding:10px 14px;min-height:44px;font-weight:600;background:var(--soft);color:var(--pri);background:light-dark(#e3eef0,#1d3238)}
+.btn.pri{background:var(--pri);color:light-dark(#fff,#062126)}
+.btn.acc{background:var(--acc);color:#fff}
+.btn.sm{min-height:36px;padding:6px 11px;font-size:14px;border-radius:10px}
+.btn.ghost{background:none;border:1px solid var(--line)}
+.btn.danger{background:none;color:#d23b2a;border:1px solid #e9b4ab}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.empty{text-align:center;padding:26px 16px;color:var(--mut)}
+.empty .btns{justify-content:center;margin-top:14px}
+input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
+textarea{min-height:80px;resize:vertical}
+label.f{display:block;margin-bottom:12px;font-size:14px;font-weight:600;color:var(--mut)}
+label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);font-weight:400}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.filters{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.filters button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 13px;font-size:14px;font-weight:600;min-height:36px}
+.filters button.on{background:var(--pri);color:light-dark(#fff,#062126);border-color:var(--pri)}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;background:light-dark(#ffe6dd,#3b2119);color:light-dark(#a33a17,#ffb59c);margin-left:4px;vertical-align:1px}
+.tag.ok{background:light-dark(#dcf3e7,#173326);color:var(--ok)}
+.sheet{position:fixed;inset:0;z-index:50;background:#0008;display:none;align-items:flex-end;justify-content:center}
+.sheet.on{display:flex}
+.sheet .pane{background:var(--bg);width:100%;max-width:760px;max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(24px + var(--sab));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){.sheet .pane{animation:none}.meter div{transition:none}}
+.pane .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pane .hd h3{flex:1;margin:0;font-size:24px;line-height:1.1;font-weight:800}
+.x{border:0;background:var(--card);width:40px;height:40px;border-radius:20px;font-size:20px;line-height:1}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.quick a,.quick button{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--pri);background:var(--card);border-radius:14px;padding:10px 2px;font-size:13px;font-weight:600;border:0;min-height:56px}
+.quick svg{width:22px;height:22px}
+.quick .off{opacity:.35;pointer-events:none}
+.logs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.logs button{min-height:48px;border:2px solid var(--line);background:var(--bg);border-radius:12px;font-weight:600;font-size:14px}
+.logs button:active{background:var(--acc);color:#fff;border-color:var(--acc)}
+.meta{font-size:14px;color:var(--mut);margin:2px 0}
+.meta b{color:var(--ink);font-weight:600}
+.tl{list-style:none;padding:0;margin:0}
+.tl li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.tl li time{color:var(--mut);font-size:13px;flex:none;width:84px;white-space:nowrap}
+.tl li .d{flex:1}
+.tl li button{border:0;background:none;color:var(--mut);font-size:18px;padding:0 4px}
+.steps{display:flex;gap:6px;margin:8px 0}
+.steps span{flex:1;text-align:center;font-size:12px;font-weight:600;border-radius:8px;padding:6px 2px;background:var(--card);color:var(--mut)}
+.steps span.ok{background:light-dark(#dcf3e7,#173326);color:var(--ok)}
+.steps span.now{background:light-dark(#ffe6dd,#3b2119);color:light-dark(#a33a17,#ffb59c)}
+#mapwrap{position:relative;isolation:isolate;height:52vh;min-height:300px;border-radius:16px;overflow:hidden;background:var(--card)}
+#map{position:absolute;inset:0}
+.mapctl{position:absolute;z-index:500;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
+.mapctl button{box-shadow:0 2px 8px #0003}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#2f7bf6;border:3px solid #fff;box-shadow:0 0 0 6px #2f7bf633}
+.leaflet-popup-content{font:15px/1.4 Figtree,system-ui,sans-serif}
+.leaflet-popup-content b{font-size:16px}
+.leaflet-popup-content a{font-weight:600}
+.dist{font-weight:700;color:var(--pri);font-size:14px;white-space:nowrap}
+.chk{width:26px;height:26px;accent-color:var(--acc);flex:none}
+.bar{position:sticky;bottom:calc(64px + var(--sab));z-index:10;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:calc(76px + var(--sab));transform:translateX(-50%);z-index:80;background:#13242a;color:#fff;border-radius:14px;padding:10px 12px 10px 16px;display:none;align-items:center;gap:12px;box-shadow:0 6px 24px #0004;max-width:92vw;font-size:15px}
+.toast.on{display:flex}
+.toast button{background:none;border:0;color:#ffb59c;font-weight:800;min-height:36px}
+.ideas{columns:2;column-gap:16px;font-size:15px;padding-left:18px;margin:6px 0}
+.ideas li{margin-bottom:6px;break-inside:avoid}
+.ideas b{color:var(--pri)}
+details.card summary{font-weight:700;cursor:pointer;min-height:28px}
+.small{font-size:13px;color:var(--mut)}
+.prog{font-size:14px;color:var(--mut);margin:6px 0}
+@media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
+</style>
+</head>
+<body>
+<header class="top"><h1 id="title">Today</h1><p id="sub"></p></header>
+<main>
+<section class="view on" id="v-today"></section>
+<section class="view" id="v-people">
+  <input type="search" id="q" placeholder="Search name, street, tag" aria-label="Search contacts">
+  <div class="filters" id="gf"></div>
+  <div id="plist"></div>
+</section>
+<section class="view" id="v-map">
+  <div id="mapwrap"><div id="map"></div>
+    <div class="mapctl"><button class="btn pri sm" id="locate">Find me</button><button class="btn sm" id="dueOnly">Due only: off</button></div>
+  </div>
+  <p class="prog" id="geoprog"></p>
+  <h2>Pop-bys near you <small id="neartxt"></small></h2>
+  <div id="near"></div>
+  <div class="bar" id="routebar" hidden><button class="btn acc" id="routeG">Route all in Google Maps</button><button class="btn" id="routeA">Next stop in Apple Maps</button><button class="btn ghost" id="routeClr">Clear</button></div>
+</section>
+<section class="view" id="v-dates"></section>
+<section class="view" id="v-more"></section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8 14l2.5 2.5L16 12"/></svg>Today</button>
+  <button data-v="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><circle cx="18" cy="9" r="3"/><path d="M17 15c3 0 5 2 5 5"/></svg>People</button>
+  <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Pop-bys</button>
+  <button data-v="dates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M3 15h18M12 10v11M12 10C9 10 6.5 8.5 7.5 6.5S11 6 12 10zM12 10c3 0 5.5-1.5 4.5-3.5S13 6 12 10z"/></svg>Dates</button>
+  <button data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>More</button>
+</nav>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="pane" id="pane"></div></div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
+<input type="file" id="file" accept=".csv,.vcf,.json,text/csv,text/vcard,application/json" hidden>
+
+<script src="leaflet.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const KEY='sphere-crm-v1';
+const GRADES=['A+','A','B','C','D'];
+const GDESC={'A+':'Sends referrals and will again','A':'Would refer if asked','B':'Could refer, needs nurturing','C':'Not yet a referral source','D':'Remove from the plan'};
+const gcls=g=>'g-'+(g==='A+'?'Ap':g||'C');
+const TT={note:'Note',call:'Call',popby:'Pop-by',iov:'Item of value',meeting:'Met up',referral:'Referral'};
+const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':180,'D':0},dueOnly:false};
+let S=load();
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.contacts)return Object.assign(structuredClone(DEF),j)}catch(e){}return structuredClone(DEF)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const ds=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>new Date(s+'T00:00');
+const days=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const TODAY=()=>ds();
+const nice=s=>pd(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:pd(s).getFullYear()!==new Date().getFullYear()?'numeric':undefined});
+const ago=n=>n===0?'today':n===1?'yesterday':n<60?n+' days ago':n<730?Math.round(n/30)+' months ago':Math.round(n/365)+' years ago';
+const name=c=>[c.first,c.last].filter(Boolean).join(' ')||'(no name)';
+const monday=()=>{const d=new Date();const k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return ds(d)};
+const telv=p=>String(p||'').replace(/[^\d+]/g,'');
+
+/* ---------- index & status ---------- */
+let IX={};
+function buildIx(){IX={};for(const t of S.touches){const o=IX[t.cid]||(IX[t.cid]={last:null,by:{},list:[]});o.list.push(t);if(t.type!=='referral'){if(!o.last||t.date>o.last)o.last=t.date}if(!o.by[t.type]||t.date>o.by[t.type])o.by[t.type]=t.date}}
+function st(c){
+  const t=TODAY(),o=IX[c.id]||{by:{},list:[]};
+  const age=days(c.created||t,t);
+  let p222=null;
+  if(age<=60&&c.grade!=='D'){
+    const created=c.created||t, after=ty=>o.list.some(x=>ty.includes(x.type)&&x.date>=created);
+    const s=[after(['note']),after(['call']),after(['popby','meeting'])];
+    if(!s.every(Boolean)){const i=s.indexOf(false);p222={s,i,due:[2,14,60][i]-age,type:['note','call','popby'][i]}}
+  }
+  const cad=S.cadence[c.grade]||0, last=o.last||c.created||t, since=days(last,t);
+  return{p222,since,hasTouch:!!o.last,over:cad?since-cad:-1e9,due:cad>0&&since>=cad,cad,by:o.by};
+}
+function suggest(c,s){
+  if(s.p222)return s.p222.type;
+  const sinceT=ty=>s.by[ty]?days(s.by[ty],TODAY()):9999;
+  if((c.grade==='A+'||c.grade==='A')&&c.lat&&sinceT('popby')>=90)return'popby';
+  if(c.grade!=='C'&&c.phone&&sinceT('call')>=Math.max(30,s.cad||30))return'call';
+  return'note';
+}
+const rank=g=>GRADES.indexOf(g);
+
+/* ---------- toast ---------- */
+let tt,undoFn;
+function toast(m,undo){$('#toastMsg').textContent=m;undoFn=undo;$('#toastUndo').hidden=!undo;$('#toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('on'),undo?5000:2600)}
+$('#toastUndo').onclick=()=>{undoFn&&undoFn();$('#toast').classList.remove('on')};
+
+/* ---------- logging ---------- */
+function logTouch(cid,type,memo,date){
+  const t={id:uid(),cid,type,date:date||TODAY(),memo:memo||''};S.touches.push(t);save();buildIx();render();
+  const c=S.contacts.find(x=>x.id===cid);
+  toast(TT[type]+' logged'+(c?' for '+name(c):''),()=>{S.touches=S.touches.filter(x=>x.id!==t.id);save();buildIx();render()});
+  return t;
+}
+
+/* ---------- views ---------- */
+let VIEW='today';
+const TITLES={today:'Today',people:'People',map:'Pop-bys',dates:'Key dates',more:'More'};
+function show(v){VIEW=v;$$('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$('#title').textContent=TITLES[v];render();if(v==='map')initMap();window.scrollTo(0,0)}
+$$('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+
+function render(){
+  buildIx();
+  $('#sub').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+' · '+S.contacts.length+' in your sphere';
+  if(VIEW==='today')renderToday();
+  if(VIEW==='people')renderPeople();
+  if(VIEW==='map')renderMap();
+  if(VIEW==='more')renderMore();
+  if(VIEW==='dates')renderDates();
+}
+
+function rowHTML(c,extra,right){
+  return `<div class="row"><span class="chip ${gcls(c.grade)}">${esc(c.grade||'?')}</span><div class="who" data-open="${esc(c.id)}"><b>${esc(name(c))}</b><span>${extra}</span></div>${right||''}</div>`;
+}
+function emptyHTML(){
+  return `<div class="card empty"><h2 style="margin-top:4px">Start your sphere</h2><p>Add the people you know, grade them A+ to D, and this page turns into your daily plan of notes, calls and pop-bys.</p>
+  <div class="btns"><button class="btn pri" data-act="add">Add a contact</button><button class="btn" data-act="import">Import contacts</button><button class="btn ghost" data-act="sample">Try sample contacts</button></div>
+  <p class="small" style="margin-top:14px">Import takes a CSV from your old CRM or Excel, or a .vcf card file from the iPhone Contacts app.</p></div>`;
+}
+
+function renderToday(){
+  const el=$('#v-today');
+  if(!S.contacts.length){el.innerHTML=emptyHTML();return}
+  const wk=monday(),t=TODAY();
+  const cnt=ty=>S.touches.filter(x=>x.date>=wk&&(ty==='popby'?(x.type==='popby'||x.type==='meeting'):x.type===ty)).length;
+  const g=S.goals;
+  const goal=(ty,l)=>{const n=cnt(ty),G=g[ty]||1,p=Math.min(100,Math.round(n/G*100));return`<div class="goal"><b>${n}<span> / ${G}</span></b><i>${l} this week</i><div class="meter ${n>=G?'done':''}"><div style="width:${p}%"></div></div></div>`};
+  const yr=t.slice(0,4), refs=S.touches.filter(x=>x.type==='referral'&&x.date.startsWith(yr)).length;
+  const todayN=S.touches.filter(x=>x.date===t).length;
+  const act=S.contacts.filter(c=>c.grade!=='D');
+  const st_=act.map(c=>({c,s:st(c)}));
+  const n222=st_.filter(x=>x.s.p222).sort((a,b)=>a.s.p222.due-b.s.p222.due);
+  const due=st_.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
+  const btn=(c,ty)=>`<button class="btn sm ${ty==='popby'?'acc':'pri'}" data-log="${esc(c.id)}" data-ty="${ty}">${TT[ty]} ✓</button>`;
+  // upcoming dates
+  const soon=upcoming(14);
+  const month=t.slice(0,7), iovM=S.iov.find(x=>x.month===month);
+  const ns=S.contacts.filter(c=>c.sample).length;
+  el.innerHTML=`${ns?`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">${ns} sample contacts are loaded.</span><button class="btn sm danger" data-act="unsample">Delete sample contacts</button></div>`:''}
+  <div class="goals">${goal('note','Notes')}${goal('call','Calls')}${goal('popby','Pop-bys')}</div>
+  <div class="stats"><span><b>${todayN}</b> touches today</span><span><b>${refs}</b> referrals in ${yr}</span><span><b>${due.length+n222.length}</b> people waiting on you</span></div>
+  ${n222.length?`<h2>New contacts: 2-2-2 <small>note in 2 days, call in 2 weeks, meet in 2 months</small></h2><div class="card">${n222.slice(0,12).map(({c,s})=>rowHTML(c,`${['Note','Call','Meet'][s.p222.i]} ${s.p222.due<0?`<span class="tag">${-s.p222.due}d late</span>`:s.p222.due===0?'<span class="tag">due today</span>':'due in '+s.p222.due+'d'}`,btn(c,s.p222.type))).join('')}</div>`:''}
+  <h2>Reach out today <small>${due.length?due.length+' due':'all caught up'}</small></h2>
+  <div class="card">${due.length?due.slice(0,15).map(({c,s})=>{const ty=suggest(c,s);return rowHTML(c,(s.hasTouch?'Last touch '+ago(s.since):'No touches yet')+' · try a '+TT[ty].toLowerCase(),btn(c,ty))}).join('')+(due.length>15?`<p class="small">${due.length-15} more after these. Clear these first.</p>`:''):'<p class="small" style="margin:4px 0">Nobody is overdue for their grade. A good day for an extra pop-by.</p>'}</div>
+  ${soon.length?`<h2>Coming up <small>next 2 weeks</small></h2><div class="card">${soon.map(x=>rowHTML(x.c,`${esc(x.what)} · ${whenTxt(x)}`,btn(x.c,'note'))).join('')}<button class="btn sm" data-act="godates" style="margin-top:8px">All key dates</button></div>`:''}
+  <h2>This month's item of value</h2>
+  <div class="card">${iovM?`<p style="margin:0 0 8px"><b>${esc(iovM.title)}</b></p><p class="small">${iovM.sent?'Logged as sent to '+iovM.sent+' people.':'Not sent yet.'}</p>`:`<p class="small" style="margin-top:0">Nothing set for ${pd(t).toLocaleDateString(undefined,{month:'long'})}. Pick one under More.</p>`}<button class="btn sm" data-act="goiov">Manage items of value</button></div>`;
+}
+
+let GF='All',SEL=false,SELS=new Set(),SHOWN=[];
+function delContacts(ids){ids=new Set(ids);S.contacts=S.contacts.filter(c=>!ids.has(c.id));S.touches=S.touches.filter(t=>!ids.has(t.cid));save();SELS.clear();render();toast(ids.size+' contact'+(ids.size===1?'':'s')+' deleted')}
+function renderPeople(){
+  const q=$('#q').value.trim().toLowerCase();
+  const counts={};for(const c of S.contacts)counts[c.grade]=(counts[c.grade]||0)+1;
+  $('#gf').innerHTML=['All',...GRADES,'Due','New'].map(g=>`<button class="${GF===g?'on':''}" data-gf="${g}">${g}${GRADES.includes(g)?' · '+(counts[g]||0):''}</button>`).join('');
+  let L=S.contacts.map(c=>({c,s:st(c)}));
+  if(GRADES.includes(GF))L=L.filter(x=>x.c.grade===GF);
+  if(GF==='Due')L=L.filter(x=>x.s.due||x.s.p222);
+  if(GF==='New')L=L.filter(x=>x.s.p222);
+  if(q)L=L.filter(({c})=>[c.first,c.last,c.address,c.tags,c.email,c.phone,c.family,c.source].join(' ').toLowerCase().includes(q));
+  L.sort((a,b)=>(a.c.last||a.c.first||'').localeCompare(b.c.last||b.c.first||'')||(a.c.first||'').localeCompare(b.c.first||''));
+  SHOWN=L.map(x=>x.c.id);SELS=new Set([...SELS].filter(id=>S.contacts.some(c=>c.id===id)));
+  const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
+  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button>':''}</div>`+bar+
+   (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
+}
+$('#q').oninput=renderPeople;
+
+/* ---------- contact sheet ---------- */
+const sheet=$('#sheet'),pane=$('#pane');
+function openSheet(h){pane.innerHTML=h;sheet.classList.add('on');pane.scrollTop=0;document.body.style.overflow='hidden'}
+function closeSheet(){sheet.classList.remove('on');document.body.style.overflow=''}
+sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
+const ic={call:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>',text:'<path d="M4 4h16v12H8l-4 4z"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',dir:'<path d="M12 2 4 21l8-4 8 4z"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${ic[k]}</svg>`;
+const amap=c=>'https://maps.apple.com/?daddr='+encodeURIComponent(c.address||(c.lat+','+c.lng))+'&dirflg=d';
+function openContact(id){
+  const c=S.contacts.find(x=>x.id===id);if(!c)return;buildIx();
+  const s=st(c),o=IX[c.id]||{list:[]};
+  const tl=[...o.list].sort((a,b)=>b.date.localeCompare(a.date)||0);
+  const ph=telv(c.phone);
+  openSheet(`<div class="hd"><span class="chip ${gcls(c.grade)}" style="height:32px;min-width:42px;font-size:16px">${esc(c.grade)}</span><h3>${esc(name(c))}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <p class="meta">${esc(GDESC[c.grade]||'')}${s.cad?` · reach out every ${s.cad} days`:''}</p>
+  <div class="quick">
+    <a href="tel:${esc(ph)}" class="${ph?'':'off'}">${svg('call')}Call</a>
+    <a href="sms:${esc(ph)}" class="${ph?'':'off'}">${svg('text')}Text</a>
+    <a href="mailto:${esc(c.email||'')}" class="${c.email?'':'off'}">${svg('mail')}Email</a>
+    <a href="${esc(amap(c))}" target="_blank" rel="noopener" class="${c.address||c.lat?'':'off'}">${svg('dir')}Directions</a>
+  </div>
+  ${s.p222?`<p class="meta"><b>2-2-2 plan</b></p><div class="steps">${['Note · 2 days','Call · 2 weeks','Meet · 2 months'].map((l,i)=>`<span class="${s.p222.s[i]?'ok':i===s.p222.i?'now':''}">${l}</span>`).join('')}</div>`:''}
+  <p class="meta">${s.hasTouch?'Last touch <b>'+ago(s.since)+'</b>':'<b>No touches logged yet</b>'}${s.due?' <span class="tag">due</span>':''}</p>
+  ${c.phone?`<p class="meta">Phone <b>${esc(c.phone)}</b></p>`:''}${c.email?`<p class="meta">Email <b>${esc(c.email)}</b></p>`:''}
+  ${c.address?`<p class="meta">Address <b>${esc(c.address)}</b>${c.lat?'':' <span class="tag">not on map yet</span>'}</p>`:''}
+  ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div><a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener">Add to Google Calendar</a></div>`).join('')}</div>`:''}
+  ${c.source?`<p class="meta">Referred by / source <b>${esc(c.source)}</b></p>`:''}${c.tags?`<p class="meta">Tags <b>${esc(c.tags)}</b></p>`:''}
+  ${c.notes?`<p class="meta" style="white-space:pre-wrap">${esc(c.notes)}</p>`:''}
+  <h2>Log a touch</h2>
+  <input type="text" id="memo" placeholder="Optional detail, e.g. dropped off coffee card">
+  <div class="grid2" style="margin:8px 0"><label class="f">Date<input type="date" id="ldate" value="${TODAY()}"></label></div>
+  <div class="logs">${Object.keys(TT).map(k=>`<button data-l="${k}">${TT[k]}</button>`).join('')}</div>
+  <h2>History <small>${tl.length}</small></h2>
+  <ul class="tl">${tl.map(t=>`<li><time>${esc(nice(t.date))}</time><span class="d"><b>${esc(TT[t.type]||t.type)}</b>${t.memo?' · '+esc(t.memo):''}</span><button data-del="${esc(t.id)}" aria-label="Delete entry">×</button></li>`).join('')||'<li class="small">Nothing yet.</li>'}</ul>
+  <div class="btns" style="margin-top:18px"><button class="btn pri" data-edit="${esc(c.id)}">Edit</button>${c.lat?`<button class="btn" data-mapto="${esc(c.id)}">Show on map</button>`:''}</div>`);
+  pane.dataset.cid=c.id;
+}
+pane.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const cid=pane.dataset.cid;
+  if(b.dataset.l){logTouch(cid,b.dataset.l,$('#memo').value.trim(),$('#ldate').value||TODAY());openContact(cid)}
+  else if(b.dataset.del){const id=b.dataset.del,old=S.touches.find(x=>x.id===id);S.touches=S.touches.filter(x=>x.id!==id);save();render();openContact(cid);toast('Entry deleted',()=>{S.touches.push(old);save();render();openContact(cid)})}
+  else if(b.dataset.edit)editContact(b.dataset.edit);
+  else if(b.dataset.mapto){closeSheet();show('map');const c=S.contacts.find(x=>x.id===b.dataset.mapto);setTimeout(()=>{map&&map.setView([c.lat,c.lng],16);MK[c.id]&&MK[c.id].openPopup()},250)}
+});
+
+function editContact(id){
+  const c=id?S.contacts.find(x=>x.id===id):{grade:'B'};
+  const f=(k,l,type='text',ph='')=>`<label class="f">${l}<input type="${type}" name="${k}" value="${esc(c[k]||'')}" placeholder="${esc(ph)}"></label>`;
+  openSheet(`<div class="hd"><h3>${id?'Edit contact':'New contact'}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <form id="cf"><div class="grid2">${f('first','First name')}${f('last','Last name')}</div>
+  <label class="f">Grade<select name="grade">${GRADES.map(g=>`<option value="${g}" ${c.grade===g?'selected':''}>${g} · ${GDESC[g]}</option>`).join('')}</select></label>
+  <div class="grid2">${f('phone','Mobile','tel')}${f('email','Email','email')}</div>
+  ${f('address','Home address','text','1234 W 12th Ave, Vancouver, BC')}
+  <div class="grid2">${f('birthday','Birthday','date')}${f('wedding','Wedding anniversary','date')}</div>
+  <div class="grid2">${f('anniv','Home purchase date','date')}${f('spouse','Spouse or partner','text','Name')}</div>
+  <div class="grid2">${f('spouseBday','Spouse’s birthday','date')}<span></span></div>
+  <p class="meta" style="margin:0 0 6px"><b>Children</b></p><div id="kids">${(c.kids||[]).map(kidRow).join('')}</div><button class="btn sm" type="button" id="addkid" style="margin-bottom:14px">Add a child</button>
+  ${f('family','Other family and pets','text','Dog Biscuit, mom lives nearby')}
+  <div class="grid2">${f('source','Referred by / source')}${f('tags','Tags','text','Past client, neighbour')}</div>
+  <label class="f">Notes<textarea name="notes" placeholder="Interests, what they care about">${esc(c.notes||'')}</textarea></label>
+  <div class="btns"><button class="btn pri" type="submit">Save</button>${id?'<button class="btn danger" type="button" data-act="delc">Delete contact</button>':''}</div></form>`);
+  pane.dataset.cid=id||'';
+  $('#addkid').onclick=()=>{$('#kids').insertAdjacentHTML('beforeend',kidRow({}));$('#kids').lastElementChild.querySelector('input').focus()};
+  $('#kids').onclick=e=>{const b=e.target.closest('[data-rmkid]');if(b)b.closest('.grid2').remove()};
+  $('#cf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const kn=fd.getAll('kname'),kb=fd.getAll('kbday');fd.delete('kname');fd.delete('kbday');const d=Object.fromEntries(fd);for(const k in d)d[k]=d[k].trim();d.kids=kn.map((n,i)=>({name:n.trim(),birthday:kb[i]||''})).filter(k=>k.name||k.birthday);
+    if(!d.first&&!d.last){toast('Add a name first');return}
+    let x=id?c:{id:uid(),created:TODAY()};if(id&&d.grade!==c.grade)x.gradeEdited=true;
+    const moved=(x.address||'')!==d.address;Object.assign(x,d);
+    if(moved){delete x.lat;delete x.lng;delete x.geoFail}
+    if(!id)S.contacts.push(x);save();render();openContact(x.id);
+    if(moved&&x.address)geocode([x]);
+  };
+}
+
+
+/* ---------- key dates ---------- */
+function kidRow(k){return`<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:0 8px;align-items:end"><label class="f">Name<input type="text" name="kname" value="${esc(k.name||'')}"></label><label class="f">Birthday<input type="date" name="kbday" value="${esc(k.birthday||'')}"></label><button type="button" class="x" data-rmkid aria-label="Remove child" style="margin-bottom:14px">×</button></div>`}
+const KIND={bday:'Birthdays',kid:'Kids',wed:'Anniversaries',home:'Home anniversaries'};
+function datesOf(c){const nm=name(c),out=[];
+  if(c.birthday)out.push({c,kind:'bday',key:'bday',d:c.birthday,what:'Birthday',title:'Birthday: '+nm});
+  if(c.spouseBday)out.push({c,kind:'bday',key:'sbday',d:c.spouseBday,what:(c.spouse||'Spouse')+'’s birthday',title:'Birthday: '+(c.spouse||'Spouse')+' ('+nm+'’s spouse)'});
+  if(c.wedding)out.push({c,kind:'wed',key:'wed',d:c.wedding,what:'Wedding anniversary'+(c.spouse?' with '+c.spouse:''),title:'Anniversary: '+nm+(c.spouse?' & '+c.spouse:'')});
+  if(c.anniv)out.push({c,kind:'home',key:'home',d:c.anniv,what:'Home anniversary',title:'Home anniversary: '+nm});
+  (c.kids||[]).forEach((k,i)=>{if(k.birthday)out.push({c,kind:'kid',key:'kid'+i,d:k.birthday,what:(k.name||'Child')+'’s birthday',title:'Birthday: '+(k.name||'Child')+' ('+nm+'’s child)'})});
+  for(const e of out){const t=pd(TODAY());let n=pd(t.getFullYear()+e.d.slice(4));if(isNaN(n))continue;if(n<t)n=pd((t.getFullYear()+1)+e.d.slice(4));e.next=n;e.n=Math.round((n-t)/864e5);const y=+e.d.slice(0,4);e.yrs=y>1900?n.getFullYear()-y:null}
+  return out.filter(e=>e.next)}
+const allDates=()=>S.contacts.flatMap(datesOf);
+const upcoming=n=>allDates().filter(e=>e.n<=n).sort((a,b)=>a.n-b.n);
+function whenTxt(e){const y=e.yrs;const age=y==null?'':e.kind==='bday'||e.kind==='kid'?'turns '+y:e.kind==='wed'?y+' years married':y+(y===1?' year':' years')+' in the home';
+  const d=e.next.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  return (e.n===0?'<span class="tag">today</span> ':e.n<=7?`<span class="tag">in ${e.n}d</span> `:'')+esc(d)+(age?' · '+esc(age):'')}
+const ymd=d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate());
+function evStart(e){const y=new Date().getFullYear();const s=pd(y+e.d.slice(4));return isNaN(s)?e.next:s}
+function evDesc(e){const c=e.c;return[e.what+' for '+name(c)+(e.yrs!=null?' (since '+e.d.slice(0,4)+')':''),c.phone?'Phone: '+c.phone:'',c.email?'Email: '+c.email:'',c.address?'Address: '+c.address:'','Idea: send a card or text, or drop off a small pop-by.'].filter(Boolean).join('\n')}
+function gcalURL(e){const s=evStart(e),en=new Date(s);en.setDate(en.getDate()+1);
+  return'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(e.title)+'&dates='+ymd(s)+'/'+ymd(en)+'&recur='+encodeURIComponent('RRULE:FREQ=YEARLY')+'&details='+encodeURIComponent(evDesc(e))}
+const icsEsc=v=>String(v).replace(/\\/g,'\\\\').replace(/;/g,'\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+function fold(l){const out=[];while(l.length>73){out.push(l.slice(0,73));l=' '+l.slice(73)}out.push(l);return out.join('\r\n')}
+function buildICS(list){const st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sphere CRM//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Client dates'];
+  for(const e of list){const s=evStart(e),en=new Date(s);en.setDate(en.getDate()+1);
+    L.push('BEGIN:VEVENT','UID:'+e.c.id+'-'+e.key+'@sphere-crm','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+ymd(s),'DTEND;VALUE=DATE:'+ymd(en),'RRULE:FREQ=YEARLY','SUMMARY:'+icsEsc(e.title),'DESCRIPTION:'+icsEsc(evDesc(e)),'TRANSP:TRANSPARENT','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(e.title),'TRIGGER:-P6DT15H','END:VALARM','END:VEVENT')}
+  L.push('END:VCALENDAR');return L.map(fold).join('\r\n')+'\r\n'}
+const sentKey=e=>e.c.id+'|'+e.key+'|'+e.d;
+let DF='All',DR=90;
+function renderDates(){
+  const all=allDates(),sent=new Set(S.calSent||[]),fresh=all.filter(e=>!sent.has(sentKey(e)));
+  let L=all.filter(e=>e.n<=DR);if(DF!=='All')L=L.filter(e=>e.kind===DF);L.sort((a,b)=>a.n-b.n);
+  const cal=S.calName||'your Client dates calendar';
+  $('#v-dates').innerHTML=`
+  <div class="card"><h2 style="margin-top:2px">Google Calendar and email reminders</h2>
+  <p style="margin:0 0 10px">${all.length} key date${all.length===1?'':'s'} in your sphere. <b>${fresh.length}</b> ${fresh.length===1?'is':'are'} not in Google Calendar yet.</p>
+  <div class="btns"><button class="btn acc" data-act="icsnew" ${fresh.length?'':'disabled'}>Calendar file: ${fresh.length} new</button><button class="btn" data-act="icsall" ${all.length?'':'disabled'}>Calendar file: all ${all.length}</button></div>
+  <details style="margin-top:10px"><summary class="small">How to load it into ${esc(cal)}</summary><ol style="font-size:15px;padding-left:20px">
+  <li>Save the file to iCloud Drive (or AirDrop it to your Mac).</li>
+  <li>On a computer, open calendar.google.com, then Settings (gear), then Import &amp; export.</li>
+  <li>Pick the file, choose <b>${esc(cal)}</b> under "Add to calendar", and tap Import. Each date repeats every year.</li>
+  <li>Email alerts: in Settings, click that calendar's name, find "All-day event notifications", and add <b>Email, 1 week before at 9am</b>. Turn on "Daily agenda" there too if you want a morning email.</li></ol>
+  <p class="small">Re-importing the same date updates it rather than doubling it. For one date at a time, use Add to Google Calendar on a contact or below.</p></details></div>
+  <div class="filters">${['All','bday','kid','wed','home'].map(k=>`<button class="${DF===k?'on':''}" data-df="${k}">${k==='All'?'All':KIND[k]}</button>`).join('')}</div>
+  <div class="filters" style="padding-top:2px">${[[30,'Next 30 days'],[90,'Next 90 days'],[366,'Whole year']].map(([n,l])=>`<button class="${DR===n?'on':''}" data-dr="${n}">${l}</button>`).join('')}</div>
+  ${L.length?`<div class="card">${L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}${sent.has(sentKey(e))?' <span class="tag ok">in calendar</span>':''}`,`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" aria-label="Add to Google Calendar">+ Cal</a>${btn2(e.c)}`)).join('')}</div>`
+   :`<div class="card empty">${all.length?'Nothing in this range.':'No dates yet. Open a contact, tap Edit, and add birthdays, anniversaries, the home purchase date and the kids.'}</div>`}`;
+}
+const btn2=c=>`<button class="btn sm pri" data-log="${esc(c.id)}" data-ty="note">Note ✓</button>`;
+function exportICS(onlyNew){const all=allDates(),sent=new Set(S.calSent||[]);const list=onlyNew?all.filter(e=>!sent.has(sentKey(e))):all;if(!list.length)return;
+  share('sphere-client-dates-'+TODAY()+'.ics',buildICS(list),'text/calendar');
+  S.calSent=[...new Set([...(S.calSent||[]),...list.map(sentKey)])];save();setTimeout(renderDates,300);toast(list.length+' dates in the file. Import it into Google Calendar.')}
+
+/* ---------- confirm ---------- */
+function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
+
+/* ---------- geocoding ---------- */
+let geoBusy=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function geocode(list){
+  list=list.filter(c=>c.address&&!c.lat);if(!list.length)return;
+  if(geoBusy){return}geoBusy=true;let i=0,ok=0;
+  for(const c of list){i++;$('#geoprog').textContent=`Placing addresses on the map: ${i} of ${list.length}`;
+    try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ca,us&q='+encodeURIComponent(c.address));const j=await r.json();
+      if(j[0]){c.lat=+j[0].lat;c.lng=+j[0].lon;delete c.geoFail;ok++}else c.geoFail=true}catch(e){c.geoFail=true}
+    save();if(VIEW==='map')renderMap();await sleep(1100)}
+  geoBusy=false;$('#geoprog').textContent='';render();
+  const bad=list.length-ok;if(bad)toast(bad+' address'+(bad>1?'es':'')+' could not be found. Check spelling and include the city.');
+}
+
+/* ---------- map ---------- */
+let map,layer,meMk,ME=null,MK={};let ROUTE=[];
+const GC={'A+':'#e8553a','A':'#f0952a','B':'#1b8fa3','C':'#6f7f8c','D':'#a9b4bd'};
+function initMap(){
+  if(map||!window.L){if(map)setTimeout(()=>map.invalidateSize(),60);if(!window.L)$('#geoprog').textContent='The map needs an internet connection to load.';return}
+  map=L.map('map',{zoomControl:false}).setView([49.25,-123.1],11);
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  layer=L.layerGroup().addTo(map);renderMap();fit();
+  try{if(localStorage.getItem('sphere-locate')==='1')locate(true)}catch(e){}
+}
+function fit(){const pts=S.contacts.filter(c=>c.lat).map(c=>[c.lat,c.lng]);if(ME)pts.push([ME.lat,ME.lng]);if(map&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14})}
+function km(a,b){const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dg=(b.lng-a.lng)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const fmtKm=d=>d<1?Math.round(d*1000)+' m':d.toFixed(d<10?1:0)+' km';
+function locate(quiet){
+  if(!navigator.geolocation){toast('Location is not available on this device');return}
+  $('#locate').textContent='Finding…';
+  navigator.geolocation.getCurrentPosition(p=>{ME={lat:p.coords.latitude,lng:p.coords.longitude};try{localStorage.setItem('sphere-locate','1')}catch(e){}
+    $('#locate').textContent='Find me';
+    if(map){if(meMk)meMk.setLatLng([ME.lat,ME.lng]);else meMk=L.marker([ME.lat,ME.lng],{icon:L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[18,18]}),zIndexOffset:1000}).addTo(map).bindPopup('You are here');map.setView([ME.lat,ME.lng],13)}
+    renderMap()},
+  e=>{$('#locate').textContent='Find me';if(!quiet)toast(e.code===1?'Location is off. Allow it in Settings, Privacy, Location Services, Safari Websites.':'Could not get your location')},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}
+$('#locate').onclick=()=>locate(false);
+$('#dueOnly').onclick=()=>{S.dueOnly=!S.dueOnly;save();renderMap()};
+function renderMap(){
+  buildIx();
+  $('#dueOnly').textContent='Due only: '+(S.dueOnly?'on':'off');
+  let L_=S.contacts.filter(c=>c.grade!=='D').map(c=>({c,s:st(c)}));
+  if(S.dueOnly)L_=L_.filter(x=>x.s.due||x.s.p222);
+  const placed=L_.filter(x=>x.c.lat);
+  if(map&&layer){layer.clearLayers();MK={};
+    for(const {c,s} of placed){const m=L.circleMarker([c.lat,c.lng],{radius:c.grade==='A+'?11:9,color:'#fff',weight:2,fillColor:GC[c.grade]||'#888',fillOpacity:.95}).addTo(layer);
+      m.bindPopup(`<b>${esc(name(c))}</b> · ${esc(c.grade)}<br>${esc(c.address||'')}<br>${s.hasTouch?'Last touch '+ago(s.since):'No touches yet'}<br><a href="${esc(amap(c))}" target="_blank" rel="noopener">Directions</a> · <a href="#" data-open="${esc(c.id)}">Open</a> · <a href="#" data-pb="${esc(c.id)}">Log pop-by</a>`);MK[c.id]=m}}
+  const missing=S.contacts.filter(c=>c.address&&!c.lat);
+  if(!geoBusy)$('#geoprog').innerHTML=missing.length?`${missing.length} address${missing.length>1?'es are':' is'} not on the map yet. <button class="btn sm" id="geoGo">Place them</button>`:(S.contacts.some(c=>c.lat)?'':'Add home addresses to your contacts to see them here.');
+  const gg=$('#geoGo');if(gg)gg.onclick=()=>geocode(S.contacts);
+  let near=placed.map(x=>({...x,d:ME?km(ME,x.c):null}));
+  near.sort((a,b)=>ME?a.d-b.d:(rank(a.c.grade)-rank(b.c.grade)));
+  near=near.slice(0,25);
+  $('#neartxt').textContent=ME?'closest first':'tap Find me to sort by distance';
+  $('#near').innerHTML=near.length?`<div class="card">${near.map(({c,s,d})=>rowHTML(c,(s.p222?'<span class="tag">2-2-2</span> ':s.due?'<span class="tag">due</span> ':'')+(s.by.popby?'Last pop-by '+ago(days(s.by.popby,TODAY())):'No pop-by yet'),`${d!=null?`<span class="dist">${fmtKm(d)}</span>`:''}<input type="checkbox" class="chk" data-rt="${esc(c.id)}" ${ROUTE.includes(c.id)?'checked':''} aria-label="Add to route">`)).join('')}</div>`:'<p class="small">Nobody to show yet.</p>';
+  $('#routebar').hidden=!ROUTE.length;
+  $('#routeG').textContent=`Route ${ROUTE.length} stop${ROUTE.length>1?'s':''} in Google Maps`;
+}
+document.addEventListener('change',e=>{const sl=e.target.dataset&&e.target.dataset.sel;if(sl){e.target.checked?SELS.add(sl):SELS.delete(sl);const d=$('[data-act=seldel]');d.textContent='Delete '+SELS.size;d.disabled=!SELS.size;$('[data-act=selall]').textContent=SHOWN.every(id=>SELS.has(id))?'Unselect all':'Select all '+SHOWN.length;return}const r=e.target.dataset&&e.target.dataset.rt;if(!r)return;ROUTE=e.target.checked?[...ROUTE,r]:ROUTE.filter(x=>x!==r);if(ROUTE.length>10){ROUTE.pop();e.target.checked=false;toast('Up to 10 stops per route')}$('#routebar').hidden=!ROUTE.length;$('#routeG').textContent=`Route ${ROUTE.length} stop${ROUTE.length>1?'s':''} in Google Maps`});
+function ordered(){let pts=ROUTE.map(id=>S.contacts.find(c=>c.id===id)).filter(c=>c&&c.lat);if(!ME)return pts;const out=[];let cur=ME;while(pts.length){pts.sort((a,b)=>km(cur,a)-km(cur,b));cur=pts.shift();out.push(cur)}return out}
+$('#routeG').onclick=()=>{const p=ordered();if(!p.length)return;const ll=c=>c.lat+','+c.lng;const dest=p[p.length-1];const wp=p.slice(0,-1).map(ll).join('|');
+  window.location.href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(ll(dest))+(wp?'&waypoints='+encodeURIComponent(wp):'')};
+$('#routeA').onclick=()=>{const p=ordered();if(!p.length)return;window.location.href=amap(p[0])};
+$('#routeClr').onclick=()=>{ROUTE=[];renderMap()};
+
+/* ---------- more ---------- */
+const IDEAS=[['January','Fresh-start planner or calendar'],['February','Local chocolate bar with a heart note'],['March','Seed packets for spring gardens'],['April','Car wash coupon after the rain'],['May','Mini potted herbs for Mother’s Day'],['June','Ice-cream shop gift card'],['July','Patio citronella candle'],['August','Freezies or a beach towel'],['September','Back-to-school snack pack'],['October','Small pumpkin or caramel apples'],['November','Hot chocolate kit'],['December','Holiday cookie mix in a jar']];
+function renderMore(){
+  const t=TODAY(),month=t.slice(0,7);
+  const iovs=[...S.iov].sort((a,b)=>b.month.localeCompare(a.month));
+  $('#v-more').innerHTML=`
+  <h2>Items of value <small>one useful thing a month</small></h2>
+  <div class="card"><form id="iovf" class="grid2"><label class="f">Month<input type="month" name="month" value="${month}" style="width:100%;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);margin-top:4px"></label><label class="f">What you are sending<input type="text" name="title" placeholder="Winter home checklist"></label><div><button class="btn pri" type="submit">Save item</button></div></form>
+  ${iovs.map(x=>`<div class="row"><div class="who"><b>${esc(x.title)}</b><span>${esc(pd(x.month+'-01').toLocaleDateString(undefined,{month:'long',year:'numeric'}))} · ${x.sent?'sent to '+x.sent:'not sent yet'}</span></div><button class="btn sm acc" data-send="${esc(x.id)}">Log sent to A+ to B</button><button class="btn sm ghost" data-deliov="${esc(x.id)}" aria-label="Delete">×</button></div>`).join('')}</div>
+  <h2>Pop-by ideas <small>by month</small></h2>
+  <div class="card"><ol class="ideas">${IDEAS.map(([m,i],k)=>`<li${k===new Date().getMonth()?' style="font-weight:700"':''}><b>${m}</b>: ${esc(i)}</li>`).join('')}</ol><p class="small">Attach a short tag: your name, number, and that you are never too busy for referrals.</p></div>
+  <h2>Weekly goals</h2>
+  <form class="card" id="gform"><div class="goals">${[['note','Notes'],['call','Calls'],['popby','Pop-bys']].map(([k,l])=>`<label class="f">${l}<input type="number" min="0" name="${k}" value="${S.goals[k]}"></label>`).join('')}</div>
+  <h2 style="margin-top:6px">Reach out every (days)</h2><div class="goals" style="grid-template-columns:repeat(5,minmax(0,1fr))">${GRADES.map(g=>`<label class="f">${g}<input type="number" min="0" name="c_${g}" value="${S.cadence[g]}"></label>`).join('')}</div>
+  <p class="small">0 means that grade never shows as due. D contacts are left out of your plan.</p><button class="btn pri" type="submit">Save goals</button></form>
+  <h2>Contacts and backup</h2>
+  <div class="card"><div class="btns"><button class="btn pri" data-act="import">Import CSV, vCard or backup</button><button class="btn" data-act="csv">Export CSV</button><button class="btn" data-act="backup">Back up everything</button></div>
+  <p class="small">Your contacts live only on this phone, in this app. Back up every week or two and save the file to iCloud Drive. To restore, import the backup file.</p>
+  <details><summary class="small">CSV columns this reads</summary><p class="small">First Name, Last Name (or Name), Phone, Email, Address, City, Province, Postal Code, Grade, Birthday, Wedding Anniversary, Spouse, Children (like Ava 2015-03-02; Leo 2018-07-14), Home Anniversary, Family, Source, Tags, Notes. Column names are matched loosely, so most CRM exports work.</p></details>
+  ${S.contacts.some(c=>c.sample)?'<button class="btn ghost" data-act="unsample" style="margin-top:8px">Remove sample contacts</button>':''}</div>
+  <details class="card"><summary>Put Sphere on your home screen</summary><ol class="small" style="font-size:15px;color:var(--ink)"><li>Open this page in Safari.</li><li>Tap Share, then Add to Home Screen, then Add.</li><li>Open Sphere from the new icon and add contacts there. The home-screen app keeps its own copy, separate from Safari.</li><li>Tap Find me on the Pop-bys tab and allow location.</li></ol></details>
+  <div class="card"><div class="btns"><button class="btn danger" data-act="delall" ${S.contacts.length?'':'disabled'}>Delete all contacts</button><button class="btn danger" data-act="wipe">Erase all data</button></div></div>`;
+  $('#iovf').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(!d.title.trim())return;S.iov.push({id:uid(),month:d.month||month,title:d.title.trim(),sent:0});save();renderMore()};
+  $('#gform').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));for(const k of ['note','call','popby'])S.goals[k]=Math.max(0,+d[k]||0);for(const g of GRADES)S.cadence[g]=Math.max(0,+d['c_'+g]||0);save();toast('Goals saved')};
+}
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-send]');if(s){const x=S.iov.find(i=>i.id===s.dataset.send);const who=S.contacts.filter(c=>['A+','A','B'].includes(c.grade));const ids=[];for(const c of who){const t={id:uid(),cid:c.id,type:'iov',date:TODAY(),memo:x.title};S.touches.push(t);ids.push(t.id)}x.sent=(x.sent||0)+who.length;save();render();toast(`Logged for ${who.length} people`,()=>{S.touches=S.touches.filter(t=>!ids.includes(t.id));x.sent-=who.length;save();render()});return}
+  const di=e.target.closest('[data-deliov]');if(di){S.iov=S.iov.filter(i=>i.id!==di.dataset.deliov);save();renderMore();return}
+});
+
+/* ---------- global clicks ---------- */
+document.addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]');if(o){e.preventDefault();openContact(o.dataset.open);return}
+  const pb=e.target.closest('[data-pb]');if(pb){e.preventDefault();logTouch(pb.dataset.pb,'popby');map&&map.closePopup();return}
+  const lg=e.target.closest('[data-log]');if(lg){logTouch(lg.dataset.log,lg.dataset.ty);return}
+  const g=e.target.closest('[data-gf]');if(g){GF=g.dataset.gf;renderPeople();return}
+  const df=e.target.closest('[data-df]');if(df){DF=df.dataset.df;renderDates();return}
+  const dr=e.target.closest('[data-dr]');if(dr){DR=+dr.dataset.dr;renderDates();return}
+  const a=e.target.closest('[data-act]');if(!a)return;const k=a.dataset.act;
+  if(k==='close')closeSheet();
+  if(k==='add')editContact(null);
+  if(k==='import')$('#file').click();
+  if(k==='sample')loadSample();
+  if(k==='goiov')show('more');
+  if(k==='godates')show('dates');
+  if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
+  if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
+  if(k==='selall'){const all=SHOWN.every(id=>SELS.has(id));SHOWN.forEach(id=>all?SELS.delete(id):SELS.add(id));renderPeople()}
+  if(k==='seldel'&&SELS.size){const ids=[...SELS];ask('Delete '+ids.length+' contact'+(ids.length===1?'':'s')+' and their history? This cannot be undone unless you have a backup.','Delete '+ids.length,()=>{delContacts(ids);SEL=false})}
+  if(k==='delall')ask('Delete all '+S.contacts.length+' contacts and their history? Your goals and items of value stay. Tap Back up everything first if you might want them back.','Delete all contacts',()=>delContacts(S.contacts.map(c=>c.id)));
+  if(k==='icsnew')exportICS(true);
+  if(k==='icsall')exportICS(false);
+  if(k==='csv')exportCSV();
+  if(k==='backup')share('sphere-backup-'+TODAY()+'.json',JSON.stringify(S),'application/json');
+  if(k==='unsample'){const ids=new Set(S.contacts.filter(c=>c.sample).map(c=>c.id));S.contacts=S.contacts.filter(c=>!c.sample);S.touches=S.touches.filter(t=>!ids.has(t.cid));save();render();toast('Sample contacts removed')}
+  if(k==='wipe')ask('This erases every contact and touch on this phone. Make a backup first if you might want them.','Erase everything',()=>{S=structuredClone(DEF);save();render()});
+  if(k==='delc'){const id=pane.dataset.cid;const c=S.contacts.find(x=>x.id===id);ask('Delete '+name(c)+' and their history?','Delete',()=>{S.contacts=S.contacts.filter(x=>x.id!==id);S.touches=S.touches.filter(t=>t.cid!==id);save();render()})}
+});
+
+/* ---------- import / export ---------- */
+function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(ch!=='\r')f+=ch}if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
+const HM={first:['first','firstname','givenname'],last:['last','lastname','surname','familyname'],full:['name','fullname','displayname','contact'],phone:['phone','mobile','cell','phonenumber','mobilephone','cellphone','primaryphone','homephone'],email:['email','emailaddress','primaryemail','email1'],street:['address','street','streetaddress','homeaddress','mailingaddress','address1'],city:['city','town'],prov:['province','state','region','prov'],postal:['postal','postalcode','zip','zipcode'],grade:['grade','lettergrade','rating','category','abcd','rank','level'],birthday:['birthday','dob','birthdate'],anniv:['homeanniversary','closingdate','purchasedate','homepurchasedate','possessiondate'],wedding:['anniversary','weddinganniversary','weddingdate'],spouse:['spouse','partner','spousename','spousefirstname'],spouseBday:['spousebirthday','partnerbirthday'],kbdays:['kidsbirthday','kidsbirthdays','childrenbirthdays','childrensbirthdays'],kids:['children','kids','kidsnames','childrennames','childrensnames'],family:['family','pets'],source:['source','referredby','leadsource','referral'],tags:['tags','tag','group','groups','labels'],notes:['notes','note','comments','personalnotes']};
+function normDate(v){v=(v||'').trim();if(!v)return'';const md=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(md){let a=+md[1],b=+md[2],y=+md[3];if(y<100)y+=y>30?1900:2000;let m=a,d=b;if(a>12){m=b;d=a}if(m<1||m>12||d<1||d>31)return'';return y+'-'+pad(m)+'-'+pad(d)}if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);if(/^--\d{2}-?\d{2}$/.test(v))return'1900-'+v.replace(/-/g,'').slice(0,2)+'-'+v.replace(/-/g,'').slice(2,4);if(/^\d{8}$/.test(v))return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6);const d=new Date(v);return isNaN(d)?'':ds(d)}
+function pairKids(n,b){if(!b)return parseKids(n);const N=n.split(/[;|,]/).map(x=>x.trim()),B=b.split(/[;|,]/).map(x=>x.trim());const L=Math.max(N.length,B.length),o=[];for(let i=0;i<L;i++){const k={name:N[i]||'',birthday:normDate(B[i]||'')};if(k.name||k.birthday)o.push(k)}return o}
+function parseKids(v){return(v||'').split(/[;|]/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s:(]*((?:\d{4}-\d{2}-\d{2})|(?:\d{1,2}\/\d{1,2}\/\d{2,4}))?\)?$/);return{name:(m?m[1]:x).trim(),birthday:m&&m[2]?normDate(m[2]):''}})}
+function normGrade(v){v=(v||'').toUpperCase().replace(/\s/g,'');if(v==='A+'||v==='APLUS'||v==='A++')return'A+';return GRADES.includes(v)?v:'B'}
+function fromCSV(text){text=text.replace(/^\uFEFF/,'');const rows=parseCSV(text);if(rows.length<2)return[];const hd=rows[0].map(h=>h.toLowerCase().replace(/[^a-z0-9]/g,''));const col={};for(const k in HM){const i=hd.findIndex(h=>HM[k].includes(h));if(i>=0)col[k]=i}
+  const H=(re,avoid)=>{let i=hd.findIndex(h=>re.test(h)&&!(avoid||/business|work|office|company|other|email|spouse/).test(h));return i};
+  if(col.street==null){const i=H(/street|line1|^(home|mailing|primary|personal|property)?address1?$/);if(i>=0)col.street=i}
+  if(col.city==null){const i=H(/city/);if(i>=0)col.city=i}
+  if(col.prov==null){const i=H(/state|province|region/);if(i>=0)col.prov=i}
+  if(col.postal==null){const i=H(/zip|postal|postcode/);if(i>=0)col.postal=i}
+  if(col.full==null&&col.first==null){}
+  const fmt=H(/formatted/);
+  const groups={};hd.forEach((h,i)=>{const m=h.match(/^(?:addr|address)(\d+)(.*)$/);if(m){(groups[m[1]]=groups[m[1]]||{})[m[2]]=i}});
+  const gkeys=Object.keys(groups).sort((a,b)=>a-b);
+  const pickAddr=r=>{const at=(gp,k)=>{for(const n of Object.keys(gp)){if(n.replace(/^-/,'')===k||n.endsWith(k))return(r[gp[n]]||'').trim()}return''};
+    const cands=gkeys.map(k=>groups[k]).map(gp=>({line:at(gp,'line1')||at(gp,'street'),l2:at(gp,'line2'),city:at(gp,'city'),prov:at(gp,'stateprovince')||at(gp,'state')||at(gp,'province'),postal:at(gp,'postalcode')||at(gp,'zip'),pop:/^y/i.test(at(gp,'ispopby')),prim:/^y/i.test(at(gp,'isprimary')),work:/work|business|office/i.test(at(gp,'type'))})).filter(x=>x.line||x.city);
+    if(!cands.length)return'';const b=cands.find(x=>x.pop&&!x.work)||cands.find(x=>x.prim&&!x.work)||cands.find(x=>!x.work)||cands[0];
+    return[b.line,b.city,[b.prov.length<=3?b.prov.toUpperCase():b.prov,b.postal.toUpperCase()].filter(Boolean).join(' ')].filter(Boolean).join(', ')};
+  const res=rows.slice(1).map(r=>{const g=k=>col[k]!=null?(r[col[k]]||'').trim():'';let first=g('first'),last=g('last');if(!first&&!last&&g('full')){const p=g('full').split(/\s+/);last=p.length>1?p.pop():'';first=p.join(' ')}
+    return{first,last,phone:g('phone'),email:g('email'),address:pickAddr(r)||(fmt>=0&&(r[fmt]||'').trim().replace(/\n/g,', '))||[g('street'),g('city'),[g('prov'),g('postal')].filter(Boolean).join(' ')].filter(Boolean).join(', '),spouseBday:normDate(g('spouseBday')),grade:normGrade(g('grade')),birthday:normDate(g('birthday')),anniv:normDate(g('anniv')),wedding:normDate(g('wedding')),spouse:g('spouse'),kids:pairKids(g('kids'),g('kbdays')),family:g('family'),source:g('source'),tags:g('tags'),notes:g('notes')}});
+  res.gradeCol=col.grade!=null;return res}
+function fromVCF(text){const out=[];const un=text.replace(/\r\n[ \t]/g,'').replace(/\n[ \t]/g,'');for(const blk of un.split(/BEGIN:VCARD/i).slice(1)){const c={grade:'B'};const v=s=>s.replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1').trim();
+  for(const line of blk.split(/\r?\n/)){const i=line.indexOf(':');if(i<0)continue;const key=line.slice(0,i).split(';')[0].split('.').pop().toUpperCase(),val=line.slice(i+1);
+    if(key==='N'){const p=val.split(';');c.last=v(p[0]||'');c.first=v([p[1],p[2]].filter(Boolean).join(' '))}
+    else if(key==='FN'&&!c.first&&!c.last){const p=v(val).split(/\s+/);c.last=p.length>1?p.pop():'';c.first=p.join(' ')}
+    else if(key==='TEL'&&!c.phone)c.phone=v(val).replace(/^tel:/i,'');
+    else if(key==='EMAIL'&&!c.email)c.email=v(val);
+    else if(key==='ADR'&&!c.address){const p=val.split(';').map(v);c.address=[p[2],p[3],[p[4],p[5]].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
+    else if(key==='BDAY')c.birthday=normDate(val);
+    else if(key==='ANNIVERSARY')c.wedding=normDate(val);
+    else if(key==='NOTE')c.notes=v(val);
+    else if(key==='ORG'&&!c.tags)c.tags=v(val.split(';')[0])}
+  if(c.first||c.last)out.push(c)}return out}
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const text=await f.text();
+  if(/\.json$/i.test(f.name)||text.trim().startsWith('{')){try{const j=JSON.parse(text);if(!j.contacts)throw 0;ask('Replace everything on this phone with the backup from this file ('+j.contacts.length+' contacts)?','Restore backup',()=>{S=Object.assign(structuredClone(DEF),j);save();render();toast('Backup restored')})}catch(x){toast('That file is not a Sphere backup')}return}
+  const list=/BEGIN:VCARD/i.test(text)?fromVCF(text):fromCSV(text);
+  const key=c=>(c.email||'').toLowerCase()||telv(c.phone).slice(-10)||(name(c)).toLowerCase();
+  const have=new Set(S.contacts.map(key));let n=0;const added=[];
+  const byKey=new Map(S.contacts.map(c=>[key(c),c]));let upd=0;const gradeCol=list.gradeCol;
+  for(const c of list){const ex=byKey.get(key(c));
+    if(ex){let ch=false;for(const f in c){const v=c[f];const empty=x=>x==null||x===''||(Array.isArray(x)&&!x.length);if(f==='grade'){if(gradeCol&&!ex.gradeEdited&&ex.grade!==v){ex.grade=v;ch=true}continue}if(empty(ex[f])&&!empty(v)){ex[f]=v;ch=true;if(f==='address'){delete ex.lat;delete ex.lng;delete ex.geoFail;added.push(ex)}}}if(ch)upd++;continue}
+    const x={...c,id:uid(),created:TODAY()};S.contacts.push(x);byKey.set(key(x),x);added.push(x);n++}
+  save();render();toast(`Imported ${n} new contact${n===1?'':'s'}${upd?`, filled in details for ${upd} already here`:''}.${gradeCol?'':' New ones start as B.'}`);
+  if(added.some(c=>c.address))geocode(added);
+};
+const csvq=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function exportCSV(){buildIx();const H=['First Name','Last Name','Grade','Phone','Email','Address','Birthday','Wedding Anniversary','Spouse','Children','Home Anniversary','Family','Source','Tags','Notes','Last Touch','Latitude','Longitude'];
+  const rows=S.contacts.map(c=>[c.first,c.last,c.grade,c.phone,c.email,c.address,c.birthday,c.wedding,c.spouse,(c.kids||[]).map(k=>k.name+(k.birthday?' '+k.birthday:'')).join('; '),c.anniv,c.family,c.source,c.tags,c.notes,(IX[c.id]||{}).last||'',c.lat||'',c.lng||''].map(csvq).join(','));
+  share('sphere-contacts-'+TODAY()+'.csv',[H.join(','),...rows].join('\n'),'text/csv')}
+async function share(fn,data,type){const file=new File([data],fn,{type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:fn});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+/* ---------- sample data ---------- */
+function loadSample(){
+  const t=new Date(),back=n=>{const d=new Date(t);d.setDate(d.getDate()-n);return ds(d)};
+  const P=[['Maya','Chen','A+','Kitsilano, Vancouver, BC',49.2684,-123.1681,'Husband Tom, twins Ava and Leo','Past client 2021',[['popby',40],['call',35]],'2021-06-15'],
+  ['Daniel','Okafor','A','Mount Pleasant, Vancouver, BC',49.2633,-123.1001,'Partner Sam, dog Biscuit','Past client 2023',[['note',75]],'2023-04-02'],
+  ['Priya','Sandhu','A','Edmonds, Burnaby, BC',49.2120,-122.9580,'','Gym friend',[['call',20]],''],
+  ['Luca','Romano','B','Lonsdale, North Vancouver, BC',49.3200,-123.0724,'Wife Elena','Open house sign-in',[['note',120]],''],
+  ['Hannah','Brooks','A+','Fairview, Vancouver, BC',49.2640,-123.1300,'','Referred two buyers',[['referral',50],['popby',100]],'2019-11-20'],
+  ['Omar','Haddad','B','Steveston, Richmond, BC',49.1255,-123.1820,'Kids Rami and Lina','Kids’ soccer',[],''],
+  ['Grace','Liu','C','Metrotown, Burnaby, BC',49.2266,-123.0030,'','Met at chamber event',[['note',200]],''],
+  ['Ethan','Walsh','A','Ambleside, West Vancouver, BC',49.3255,-123.1530,'','Past client 2020',[['call',70]],'2020-09-10']];
+  for(const [first,last,grade,address,lat,lng,family,source,tl,anniv] of P){const id=uid();S.contacts.push({id,first,last,grade,address,lat,lng,family,source,anniv,phone:'',email:'',sample:true,created:back(400),tags:'sample'});for(const [ty,d] of tl)S.touches.push({id:uid(),cid:id,type:ty,date:back(d),memo:''})}
+  const nid=uid();S.contacts.push({id:nid,first:'Zoe',last:'Martin',grade:'B',address:'Commercial Drive, Vancouver, BC',lat:49.2740,lng:-123.0695,family:'',source:'New this week',sample:true,created:back(3),tags:'sample'});
+  const mc=S.contacts.find(c=>c.sample&&c.first==='Maya');mc.spouse='Tom';mc.wedding='2014-'+pad(t.getMonth()+1)+'-'+pad(Math.min(28,t.getDate()+9));mc.kids=[{name:'Ava',birthday:'2016-'+pad(t.getMonth()+1)+'-'+pad(Math.min(28,t.getDate()+2))},{name:'Leo',birthday:'2016-03-14'}];
+  const bd=new Date(t);bd.setDate(bd.getDate()+5);S.contacts[S.contacts.length-3].birthday='1988-'+pad(bd.getMonth()+1)+'-'+pad(bd.getDate());
+  save();render();toast('Sample contacts loaded. Remove them any time under More.');
+}
+
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('focus',()=>render());
+}
+</script>
+</body>
+</html>
