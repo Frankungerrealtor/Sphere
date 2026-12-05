@@ -232,7 +232,7 @@ input[type=text],input[type=tel],input[type=email],input[type=password],input[ty
 </section>
 <section class="view" id="v-map">
   <div id="mapwrap"><div id="map"></div>
-    <div class="mapctl"><button class="btn pri sm" id="locate">Find me</button><button class="btn sm" id="dueOnly">Due only: off</button></div>
+    <div class="mapctl"><button class="btn pri sm" id="locate">Find me</button></div>
   </div>
   <div class="filters" id="mapf"></div>
   <p class="prog" id="geoprog"></p>
@@ -837,17 +837,14 @@ function locate(quiet){
   e=>{$('#locate').textContent='Find me';if(!quiet)toast(e.code===1?'Location is off. Allow it in Settings, Privacy, Location Services, Safari Websites.':'Could not get your location')},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
 $('#locate').onclick=()=>locate(false);
-$('#dueOnly').onclick=()=>{S.dueOnly=!S.dueOnly;save();renderMap()};
 function renderMap(){
   buildIx();
-  $('#dueOnly').textContent='Due only: '+(S.dueOnly?'on':'off');
   if(!S.mapV2){S.mapV2=1;S.mapSort='dist';S.mapGrades=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D')}
   const MG=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D');
   $('#mapf').innerHTML=''+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('');
   S.mapGroup='';
   S.mapSort='dist';
   let L_=S.contacts.filter(c=>MG.includes(c.grade)&&(!S.mapGroup||(c.groups||[]).includes(S.mapGroup))).map(c=>({c,s:st(c)}));
-  if(S.dueOnly)L_=L_.filter(x=>x.s.due||x.s.p222);
   const placed=L_.filter(x=>x.c.lat);
   if(map&&layer){layer.clearLayers();MK={};
     for(const {c,s} of placed){const m=L.circleMarker([c.lat,c.lng],{radius:c.grade==='A+'?11:9,color:'#fff',weight:2,fillColor:GC[c.grade]||'#888',fillOpacity:.95}).addTo(layer);
