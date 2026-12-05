@@ -350,7 +350,10 @@ const TITLES={today:'Today',people:'People',manage:'Relationships',groups:'My gr
 function show(v){VIEW=v;$$('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$('#title').textContent=TITLES[v];render();if(v==='map')initMap();window.scrollTo(0,0);try{$('main').scrollTop=0}catch(e){}}
 $$('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
+const BLANKD=d=>!d||d==='1900-01-01'||/^0{4}/.test(d);
+function cleanDates(){for(const c of S.contacts){for(const k of ['birthday','spouseBday','wedding','anniv'])if(c[k]&&BLANKD(c[k]))c[k]='';for(const k of (c.kids||[]))if(k.birthday&&BLANKD(k.birthday))k.birthday=''}}
 function render(){
+  cleanDates();
   buildIx();
   $('#sub').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+' · '+S.contacts.length+' in your sphere';
   renderUp();
@@ -383,16 +386,16 @@ function todayPlan(){
   const t=TODAY(),sn=S.snooze||{},byId={};for(const c of S.contacts)byId[c.id]=c;
   const cols={call:[],note:[],popby:[]},used=new Set();
   for(const f of follows()){if(f.due>t)continue;const c=byId[f.cid];if(!c)continue;const k=f.type==='meeting'?'popby':f.type;if(!cols[k])continue;
-    cols[k].push({c,f,ty:f.type,why:(f.due<t?'Follow-up, '+days(f.due,t)+'d late':'Follow-up due today')+(f.memo?' · '+esc(f.memo):'')});used.add(c.id)}
+    cols[k].push({c,f,ty:f.type,why:(f.due<t?'Follow-up, '+days(f.due,t)+'d late':'Follow-up due today')+(f.memo?' · '+esc(f.memo):'')});(used.add(c.id),c.spouseId&&used.add(c.spouseId))}
   const doneT=ty=>S.touches.filter(x=>x.date===t&&sameT(x.type,ty)).length;
   const L=S.contacts.filter(c=>c.grade!=='D'&&!used.has(c.id)&&!(sn[c.id]>t)).map(c=>({c,s:st(c)}));
   const p2=L.filter(x=>x.s.p222&&x.s.p222.due<=0).sort((a,b)=>a.s.p222.due-b.s.p222.due);
   const du=L.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
   const quota={};for(const k in cols)quota[k]=Math.max(1,Math.ceil((S.goals[k]||0)/5))-doneT(k)-cols[k].length;
-  for(const {c,s} of p2){const ty=s.p222.type,k=ty==='meeting'?'popby':ty;if(!cols[k]||quota[k]<=0)continue;quota[k]--;used.add(c.id);cols[k].push({c,ty,why:'New contact 2-2-2: '+(['note','call','meet'][s.p222.i])+(s.p222.due<0?', '+(-s.p222.due)+'d late':', due today')})}
-  for(const {c,s} of du){if(used.has(c.id))continue;const ty=suggest(c,s);if(!cols[ty]||quota[ty]<=0)continue;quota[ty]--;used.add(c.id);cols[ty].push({c,ty,why:s.hasTouch?'Last touch '+ago(s.since):'No touches yet'})}
+  for(const {c,s} of p2){if(used.has(c.id))continue;const ty=s.p222.type,k=ty==='meeting'?'popby':ty;if(!cols[k]||quota[k]<=0)continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty,why:'New contact 2-2-2: '+(['note','call','meet'][s.p222.i])+(s.p222.due<0?', '+(-s.p222.due)+'d late':', due today')})}
+  for(const {c,s} of du){if(used.has(c.id))continue;const ty=suggest(c,s);if(!cols[ty]||quota[ty]<=0)continue;quota[ty]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[ty].push({c,ty,why:s.hasTouch?'Last touch '+ago(s.since):'No touches yet'})}
   const can={call:c=>!!telv(c.phone),popby:c=>!!(c.lat||c.address),note:()=>true};
-  for(const k of ['call','popby','note'])for(const {c,s} of du){if(quota[k]<=0)break;if(used.has(c.id)||!can[k](c))continue;quota[k]--;used.add(c.id);cols[k].push({c,ty:k,why:(s.hasTouch?'Last touch '+ago(s.since):'No touches yet')})}
+  for(const k of ['call','popby','note'])for(const {c,s} of du){if(quota[k]<=0)break;if(used.has(c.id)||!can[k](c))continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty:k,why:(s.hasTouch?'Last touch '+ago(s.since):'No touches yet')})}
   return{cols,used,doneT};
 }
 function todoHTML(x){
@@ -445,7 +448,7 @@ function renderPeople(){
   L.sort((a,b)=>(a.c.last||a.c.first||'').localeCompare(b.c.last||b.c.first||'')||(a.c.first||'').localeCompare(b.c.first||''));
   SHOWN=L.map(x=>x.c.id);SELS=new Set([...SELS].filter(id=>S.contacts.some(c=>c.id===id)));
   const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm" data-act="selgroup">Add to group</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
-  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button><button class="btn ghost" data-act="manage">Manage relationships</button>':''}</div>`+bar+
+  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button><button class="btn ghost" data-act="manage">Manage relationships</button>':''}${(()=>{const n=S.contacts.length&&!SEL?needSpouse().length:0;return n?`<button class="btn acc" data-act="mkspouses">Make ${n} spouse${n===1?'':'s'} into contacts</button>`:''})()}</div>`+bar+
    (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
 }
 $('#q').oninput=renderPeople;
@@ -464,7 +467,7 @@ function openContact(id){
   const s=st(c),o=IX[c.id]||{list:[]};
   const tl=[...o.list].sort((a,b)=>b.date.localeCompare(a.date)||0);
   const ph=telv(c.phone);
-  openSheet(`<div class="hd"><span class="chip ${gcls(c.grade)}" style="height:32px;min-width:42px;font-size:16px">${esc(c.grade)}</span><h3>${esc(name(c))}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+  openSheet(`<div class="hd"><span class="chip ${gcls(c.grade)}" style="height:32px;min-width:42px;font-size:16px">${esc(c.grade)}</span><h3>${esc(name(c))}</h3><button class="btn sm" data-edit="${esc(c.id)}" style="margin-left:auto">Edit</button><button class="x" data-act="close" aria-label="Close">×</button></div>
   <p class="meta">${esc(GDESC[c.grade]||'')}${s.cad?` · reach out every ${s.cad} days`:''}</p>
   <div class="quick">
     <a href="tel:${esc(ph)}" class="${ph?'':'off'}">${svg('call')}Call</a>
@@ -508,8 +511,7 @@ pane.addEventListener('click',e=>{
       for(const o of [c,sp]){delete o.spouseId;o.spouse='';o.spouseBday='';o.wedding='';o.unlinked=1}
       save();render();setTimeout(()=>openContact(c.id),40);
       toast(name(c)+' and '+name(sp)+' unlinked',()=>{for(const {o,v} of keep){Object.assign(o,v);delete o.unlinked}save();render();openContact(c.id)})})}
-  else if(b.dataset.mkspouse){const c=S.contacts.find(x=>x.id===b.dataset.mkspouse);const p=c.spouse.trim().split(/\s+/);const sp={id:uid(),created:TODAY(),first:p[0],last:p.length>1?p.slice(1).join(' '):c.last,grade:c.grade,address:c.address,lat:c.lat,lng:c.lng,birthday:c.spouseBday||'',wedding:c.wedding||'',anniv:c.anniv||'',spouse:c.first,spouseId:c.id,groups:[...(c.groups||[])],kids:(c.kids||[]).map(k=>({...k}))};
-    S.contacts.push(sp);c.spouseId=sp.id;save();render();toast(name(sp)+' added and linked');openContact(c.id)}
+  else if(b.dataset.mkspouse){const c=S.contacts.find(x=>x.id===b.dataset.mkspouse);const sp=makeSpouse(c);save();render();toast(name(sp)+' added and linked');openContact(c.id)}
   else if(b.dataset.mapto){closeSheet();show('map');const c=S.contacts.find(x=>x.id===b.dataset.mapto);setTimeout(()=>{map&&map.setView([c.lat,c.lng],16);MK[c.id]&&MK[c.id].openPopup()},250)}
 });
 
@@ -520,7 +522,9 @@ function editContact(id){
   <form id="cf"><div class="grid2">${f('first','First name')}${f('last','Last name')}</div>
   <label class="f">Grade<select name="grade">${GRADES.map(g=>`<option value="${g}" ${c.grade===g?'selected':''}>${g} · ${GDESC[g]}</option>`).join('')}</select></label>
   <div class="grid2">${f('phone','Mobile','tel')}${f('email','Email','email')}</div>
-  ${f('address','Home address','text','1234 W 12th Ave, Vancouver, BC')}
+  ${(()=>{const A=addrParts(c);const g=(k,l,ph='')=>`<label class="f">${l}<input type="text" name="a_${k}" value="${esc(A[k]||'')}" placeholder="${esc(ph)}"></label>`;
+    return `<p class="meta" style="margin:0 0 6px"><b>Home address</b></p><div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,3fr)">${g('unit','Unit #','12')}${g('street','Street address','46120 Thomas Rd')}</div>
+    <div class="grid2">${g('city','City','Chilliwack')}${g('prov','Province / State','BC')}</div><div class="grid2">${g('postal','Postal / Zip code','V2R 6N1')}${g('country','Country','Canada')}</div>`})()}
   <div class="grid2">${f('birthday','Birthday','date')}${f('wedding','Wedding anniversary','date')}</div>
   <div class="grid2">${f('anniv','Home purchase date','date')}${f('spouse','Spouse or partner','text','Name')}</div>
   <div class="grid2">${f('spouseBday','Spouse’s birthday','date')}<label class="f">Spouse is also a contact<select name="spouseId"><option value="">Not linked</option>${S.contacts.filter(x=>x.id!==id).sort((a,b)=>(a.last||'').localeCompare(b.last||'')||(a.first||'').localeCompare(b.first||'')).map(x=>`<option value="${esc(x.id)}" ${c.spouseId===x.id?'selected':''}>${esc((x.last?x.last+', ':'')+x.first)}</option>`).join('')}</select></label></div>
@@ -537,15 +541,36 @@ function editContact(id){
   $('#kids').onclick=e=>{const b=e.target.closest('[data-rmkid]');if(b)b.closest('.grid2').remove()};
   $('#cf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const kn=fd.getAll('kname'),kb=fd.getAll('kbday');const grps=fd.getAll('grp');fd.delete('kname');fd.delete('kbday');fd.delete('grp');const d=Object.fromEntries(fd);for(const k in d)d[k]=d[k].trim();d.groups=grps;d.kids=kn.map((n,i)=>({name:n.trim(),birthday:kb[i]||''})).filter(k=>k.name||k.birthday);
     if(!d.first&&!d.last){toast('Add a name first');return}
+    {const A={};for(const k of ['unit','street','city','prov','postal','country']){A[k]=d['a_'+k]||'';delete d['a_'+k]}A.unit=A.unit.replace(/^(unit|suite|apt|#)\s*/i,'');A.postal=A.postal.toUpperCase();Object.assign(d,A);d.address=joinAddr(A)}
     const oldSp=id?c.spouseId:'';
     let x=id?c:{id:uid(),created:TODAY()};if(id&&d.grade!==c.grade)x.gradeEdited=true;
     const moved=(x.address||'')!==d.address;Object.assign(x,d);
     if(moved){delete x.lat;delete x.lng;delete x.geoFail}
-    if(!id)S.contacts.push(x);linkSpouse(x,oldSp);save();render();openContact(x.id);
+    if(!id)S.contacts.push(x);linkSpouse(x,oldSp);
+    let made=null;if(x.spouse&&!x.spouseId&&!spouseOf(x)){made=makeSpouse(x)}
+    save();render();openContact(x.id);if(made)toast(name(made)+' added as a contact and linked');
     if(moved&&x.address)geocode([x]);
   };
 }
 
+
+/* ---------- address parts ---------- */
+const PCRE=/\b([A-Z]\d[A-Z]\s?\d[A-Z]\d|\d{5}(?:-\d{4})?)\b/i;
+function addrParts(c){
+  if(c.street||c.city)return{unit:c.unit||'',street:c.street||'',city:c.city||'',prov:c.prov||'',postal:c.postal||'',country:c.country||''};
+  const a=String(c.address||'').trim();if(!a)return{};
+  const parts=a.split(',').map(x=>x.trim()).filter(Boolean);
+  let line=parts.shift()||'';if(parts.length>2&&/^(unit|suite|apt|ste|#)/i.test(line)){line=line+' '+parts.shift()}
+  let unit='',street=line,m;
+  if((m=line.match(/^\s*(?:unit|suite|apt|ste|#)?\s*(\w{1,6})\s*-\s*(\d.*)$/i)))[unit,street]=[m[1],m[2]];
+  else if((m=line.match(/^\s*(?:unit|suite|apt|ste|#)\s*(\w{1,6})[\s,]+(.*)$/i)))[unit,street]=[m[1],m[2]];
+  else if((m=line.match(/^\s*(\d{1,4}[A-Za-z]?)\s+(\d{3,6}\s+\D.*)$/)))[unit,street]=[m[1],m[2]];
+  const city=parts.length?parts.shift():'';let rest=parts.join(' ');
+  let country='';if(/\bcanada\b/i.test(rest)){country='Canada';rest=rest.replace(/\bcanada\b/i,'')}else if(/\b(usa|united states)\b/i.test(rest)){country='USA';rest=rest.replace(/\b(usa|united states)\b/i,'')}
+  const pm=rest.match(PCRE),postal=pm?pm[1].toUpperCase():'';if(pm)rest=rest.replace(pm[0],'');
+  return{unit,street,city,prov:rest.replace(/\s+/g,' ').trim(),postal,country};
+}
+function joinAddr(A){const line=(A.unit?A.unit+'-':'')+(A.street||'');return[line,A.city,[A.prov,A.postal].filter(Boolean).join(' '),A.country&&!/^canada$/i.test(A.country)?A.country:''].map(x=>(x||'').trim()).filter(Boolean).join(', ')}
 
 /* ---------- key dates ---------- */
 function kidRow(k){return`<div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:0 8px;align-items:end"><label class="f">Name<input type="text" name="kname" value="${esc(k.name||'')}"></label><label class="f">Birthday<input type="date" name="kbday" value="${esc(k.birthday||'')}"></label><button type="button" class="x" data-rmkid aria-label="Remove child" style="margin-bottom:14px">×</button></div>`}
@@ -623,6 +648,10 @@ function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).inc
 /* ---------- groups table & editor ---------- */
 const inG=(c,gid)=>(c.groups||[]).includes(gid);
 const sortN=(a,b)=>(a.last||a.first||'').localeCompare(b.last||b.first||'')||(a.first||'').localeCompare(b.first||'');
+function makeSpouse(c){const p=c.spouse.trim().split(/\s+/);const sp={id:uid(),created:TODAY(),first:p[0],last:p.length>1?p.slice(1).join(' '):c.last,grade:c.grade,address:c.address,lat:c.lat,lng:c.lng,birthday:c.spouseBday||'',wedding:c.wedding||'',anniv:c.anniv||'',spouse:c.first,spouseBday:c.birthday||'',spouseId:c.id,groups:[...(c.groups||[])],kids:(c.kids||[]).map(k=>({...k}))};
+  for(const k of ['unit','street','city','prov','postal','country','geoApprox'])if(c[k])sp[k]=c[k];
+  S.contacts.push(sp);c.spouseId=sp.id;return sp}
+function needSpouse(){return S.contacts.filter(c=>c.spouse&&c.spouse.trim()&&!c.spouseId&&!c.unlinked&&!spouseOf(c))}
 function spouseOf(c){if(c.spouseId){const sp=S.contacts.find(x=>x.id===c.spouseId);if(sp)return sp}
   if(c.spouse){const f=c.spouse.trim().split(/\s+/)[0].toLowerCase();const sp=S.contacts.find(x=>x.id!==c.id&&(x.first||'').toLowerCase()===f&&((x.last&&x.last===c.last)||(x.address&&x.address===c.address)));if(sp){c.spouseId=sp.id;if(!sp.spouseId)sp.spouseId=c.id;if(!sp.spouse)sp.spouse=c.first;return sp}}return null}
 function addToGroup(c,gid){const added=[];for(const x of [c,spouseOf(c)]){if(x&&!inG(x,gid)){x.groups=[...(x.groups||[]),gid];added.push(x)}}return added}
@@ -860,7 +889,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function geoQs(a){
   const parts=String(a||'').split(',').map(x=>x.trim()).filter(Boolean);if(parts.length>3&&/^(unit|suite|apt|ste|#)/i.test(parts[0]))parts.shift();let line=parts[0]||'';const city=parts[1]||'';const pr=(parts[2]||'').replace(/[A-Z]\d[A-Z]\s?\d[A-Z]\d/i,'').trim()||'BC';
   const pc=((a||'').match(/[A-Z]\d[A-Z]\s?\d[A-Z]\d/i)||[''])[0];
-  line=line.replace(/^\s*(unit|suite|apt|ste|#)\s*\w+\s*[-,]?\s*/i,'').replace(/^\s*\w{1,5}\s*-\s*(?=\d)/,'').replace(/\s+(unit|suite|apt|ste|#)\s*\w+$/i,'').trim();
+  line=line.replace(/^\s*(unit|suite|apt|ste|#)\s*\w+\s*[-,]?\s*/i,'').replace(/^\s*\w{1,5}\s*-\s*(?=\d)/,'').replace(/^\s*\d{1,4}[A-Za-z]?\s+(?=\d{3,6}\s+\D)/,'').replace(/\s+(unit|suite|apt|ste|#)\s*\w+$/i,'').trim();
   line=line.replace(/\bRd\b\.?/i,'Road').replace(/\bSt\b\.?$/i,'Street').replace(/\bAve\b\.?/i,'Avenue').replace(/\bDr\b\.?$/i,'Drive').replace(/\bBlvd\b\.?/i,'Boulevard').replace(/\bCres\b\.?/i,'Crescent').replace(/\bPl\b\.?$/i,'Place');
   const Q=[[a,0]];
   if(line&&city)Q.push([line+', '+city+', '+pr+', Canada',0]);
@@ -941,8 +970,9 @@ function renderMap(){
 document.addEventListener('change',e=>{const sl=e.target.dataset&&e.target.dataset.sel;if(sl){e.target.checked?SELS.add(sl):SELS.delete(sl);const d=$('[data-act=seldel]');d.textContent='Delete '+SELS.size;d.disabled=!SELS.size;$('[data-act=selall]').textContent=SHOWN.every(id=>SELS.has(id))?'Unselect all':'Select all '+SHOWN.length;return}const r=e.target.dataset&&e.target.dataset.rt;if(!r)return;ROUTE=e.target.checked?[...ROUTE,r]:ROUTE.filter(x=>x!==r);if(ROUTE.length>10){ROUTE.pop();e.target.checked=false;toast('Up to 10 stops per route')}$('#routebar').hidden=!ROUTE.length;$('#routeG').textContent=`Route ${ROUTE.length} stop${ROUTE.length>1?'s':''} in Google Maps`});
 function ordered(){let pts=ROUTE.map(id=>S.contacts.find(c=>c.id===id)).filter(c=>c&&c.lat);if(!ME)return pts;const out=[];let cur=ME;while(pts.length){pts.sort((a,b)=>km(cur,a)-km(cur,b));cur=pts.shift();out.push(cur)}return out}
 $('#routeG').onclick=()=>{const p=ordered();if(!p.length)return;const ll=c=>c.lat+','+c.lng;const dest=p[p.length-1];const wp=p.slice(0,-1).map(ll).join('|');
-  window.location.href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(ll(dest))+(wp?'&waypoints='+encodeURIComponent(wp):'')};
-$('#routeA').onclick=()=>{const p=ordered();if(!p.length)return;window.location.href=amap(p[0])};
+  goURL('https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(ll(dest))+(wp?'&waypoints='+encodeURIComponent(wp):''))};
+$('#routeA').onclick=()=>{const p=ordered();if(!p.length)return;goURL(amap(p[0]))};
+function goURL(u){const pc=matchMedia('(pointer:fine)').matches&&!/iPhone|iPad|Android/i.test(navigator.userAgent);if(pc)window.open(u,'_blank','noopener');else window.location.href=u}
 $('#routeClr').onclick=()=>{ROUTE=[];renderMap()};
 
 /* ---------- more ---------- */
@@ -1005,6 +1035,7 @@ document.addEventListener('click',e=>{
   if(k==='godates')show('dates');
   if(k==='groups')show('groups');
   if(k==='manage')show('manage');
+  if(k==='mkspouses'){const L=needSpouse();const made=L.map(makeSpouse);save();render();toast(made.length+' spouse'+(made.length===1?'':'s')+' added and linked',()=>{const ids=new Set(made.map(x=>x.id));S.contacts=S.contacts.filter(x=>!ids.has(x.id));for(const c of L)delete c.spouseId;save();render()})}
   if(k==='selgroup'){if(!SELS.size){toast('Tick some contacts first');}else groupsSheet(true)}
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
@@ -1034,7 +1065,8 @@ document.addEventListener('click',e=>{
 /* ---------- import / export ---------- */
 function parseCSV(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'){r.push(f);rows.push(r);r=[];f=''}else if(ch!=='\r')f+=ch}if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
 const HM={first:['first','firstname','givenname'],last:['last','lastname','surname','familyname'],full:['name','fullname','displayname','contact'],phone:['phone','mobile','cell','phonenumber','mobilephone','cellphone','primaryphone','homephone'],email:['email','emailaddress','primaryemail','email1'],street:['address','street','streetaddress','homeaddress','mailingaddress','address1'],city:['city','town'],prov:['province','state','region','prov'],postal:['postal','postalcode','zip','zipcode'],grade:['grade','lettergrade','rating','category','abcd','rank','level'],birthday:['birthday','dob','birthdate'],anniv:['homeanniversary','closingdate','purchasedate','homepurchasedate','possessiondate'],wedding:['anniversary','weddinganniversary','weddingdate'],spouse:['spouse','partner','spousename','spousefirstname'],spouseBday:['spousebirthday','partnerbirthday'],kbdays:['kidsbirthday','kidsbirthdays','childrenbirthdays','childrensbirthdays'],kids:['children','kids','kidsnames','childrennames','childrensnames'],family:['family','pets'],source:['source','referredby','leadsource','referral'],tags:['tags','tag','group','groups','labels'],notes:['notes','note','comments','personalnotes']};
-function normDate(v){v=(v||'').trim();if(!v)return'';const md=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(md){let a=+md[1],b=+md[2],y=+md[3];if(y<100)y+=y>30?1900:2000;let m=a,d=b;if(a>12){m=b;d=a}if(m<1||m>12||d<1||d>31)return'';return y+'-'+pad(m)+'-'+pad(d)}if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);if(/^--\d{2}-?\d{2}$/.test(v))return'1900-'+v.replace(/-/g,'').slice(0,2)+'-'+v.replace(/-/g,'').slice(2,4);if(/^\d{8}$/.test(v))return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6);const d=new Date(v);return isNaN(d)?'':ds(d)}
+function normDate(v){const r=normDate0(v);return BLANKD(r)?'':r}
+function normDate0(v){v=(v||'').trim();if(!v)return'';const md=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(md){let a=+md[1],b=+md[2],y=+md[3];if(y<100)y+=y>30?1900:2000;let m=a,d=b;if(a>12){m=b;d=a}if(m<1||m>12||d<1||d>31)return'';return y+'-'+pad(m)+'-'+pad(d)}if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);if(/^--\d{2}-?\d{2}$/.test(v))return'1900-'+v.replace(/-/g,'').slice(0,2)+'-'+v.replace(/-/g,'').slice(2,4);if(/^\d{8}$/.test(v))return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6);const d=new Date(v);return isNaN(d)?'':ds(d)}
 function pairKids(n,b){if(!b)return parseKids(n);const N=n.split(/[;|,]/).map(x=>x.trim()),B=b.split(/[;|,]/).map(x=>x.trim());const L=Math.max(N.length,B.length),o=[];for(let i=0;i<L;i++){const k={name:N[i]||'',birthday:normDate(B[i]||'')};if(k.name||k.birthday)o.push(k)}return o}
 function parseKids(v){return(v||'').split(/[;|]/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s:(]*((?:\d{4}-\d{2}-\d{2})|(?:\d{1,2}\/\d{1,2}\/\d{2,4}))?\)?$/);return{name:(m?m[1]:x).trim(),birthday:m&&m[2]?normDate(m[2]):''}})}
 function normGrade(v){v=(v||'').toUpperCase().replace(/\s/g,'');if(v==='A+'||v==='APLUS'||v==='A++')return'A+';return GRADES.includes(v)?v:'B'}
@@ -1076,7 +1108,8 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   for(const c of list){const ex=byKey.get(key(c));
     if(ex){let ch=false;for(const f in c){const v=c[f];const empty=x=>x==null||x===''||(Array.isArray(x)&&!x.length);if(f==='grade'){if(gradeCol&&!ex.gradeEdited&&ex.grade!==v){ex.grade=v;ch=true}continue}if(empty(ex[f])&&!empty(v)){ex[f]=v;ch=true;if(f==='address'){delete ex.lat;delete ex.lng;delete ex.geoFail;added.push(ex)}}}if(ch)upd++;continue}
     const x={...c,id:uid(),created:TODAY()};S.contacts.push(x);byKey.set(key(x),x);added.push(x);n++}
-  save();render();toast(`Imported ${n} new contact${n===1?'':'s'}${upd?`, filled in details for ${upd} already here`:''}.${gradeCol?'':' New ones start as B.'}`);
+  let nsp=0;for(const c of needSpouse()){makeSpouse(c);nsp++}
+  save();render();toast(`Imported ${n} new contact${n===1?'':'s'}${nsp?`, ${nsp} spouse${nsp===1?'':'s'} added as contacts`:''}${upd?`, filled in details for ${upd} already here`:''}.${gradeCol?'':' New ones start as B.'}`);
   if(added.some(c=>c.address))geocode(added);
 };
 const csvq=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
