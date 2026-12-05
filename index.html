@@ -148,6 +148,10 @@ html{overflow-x:clip}
 .gl ul{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto}.gl li{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px}.gl li:nth-child(even){background:var(--card)}.gl li .nm{flex:1}.gl li .nm small{display:block;color:var(--mut);font-size:12px}
 #print{display:none}
 @media print{body>*:not(#print){display:none!important}#print{display:block;color:#000;font:12pt/1.4 Figtree,system-ui,sans-serif}#print table{width:100%;border-collapse:collapse}#print td,#print th{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:top}body{padding:0!important;background:#fff}}
+#gate{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}#gate[hidden]{display:none}
+.gbox{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px;width:100%;max-width:400px;box-shadow:0 4px 24px #0000001a}
+.glogo{display:flex;align-items:center;gap:10px;font-size:22px;color:var(--pri)}.glogo img{border-radius:12px}
+#gate a{color:var(--pri);font-weight:600}
 aside#up{display:none}
 @media(min-width:1100px){body{padding-right:356px}aside#up{display:block;position:fixed;right:16px;top:calc(var(--sat) + 96px);bottom:16px;width:324px;overflow:auto;background:var(--card);border-radius:18px;padding:14px 14px 18px;z-index:15}aside#up h2{margin:4px 4px 8px}aside#up .row{padding:10px 2px}.tup{display:none}nav.tabs{right:356px}}
 @media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
@@ -229,9 +233,20 @@ input[type=text],input[type=tel],input[type=email],input[type=date],input[type=n
 </nav>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="pane" id="pane"></div></div>
+<div id="gate" hidden><div class="gbox"><div class="glogo"><img src="icon-192.png" alt="" width="56" height="56"><b>Sphere</b></div>
+<h2 id="gt" style="margin:6px 0 4px">Sign in</h2><p class="small" id="gsub" style="margin:0 0 14px">Your contacts, synced and locked with your password.</p>
+<form id="gform2"><label class="f">Email<input type="email" id="gem" autocomplete="username" required></label>
+<label class="f">Password<input type="password" id="gpw" autocomplete="current-password" required minlength="8"></label>
+<label class="f" id="gpw2l" hidden>Password again<input type="password" id="gpw2" autocomplete="new-password"></label>
+<label class="f" id="ginvl" hidden>Invite code<input type="text" id="ginv" autocomplete="off"></label>
+<p class="small" id="gerr" style="color:#d23b2a;min-height:1.2em;margin:0 0 8px"></p>
+<button class="btn pri" type="submit" id="gbtn" style="width:100%">Sign in</button></form>
+<p class="small" style="margin:14px 0 0;text-align:center"><a href="#" id="gswap">New here? Create an account</a></p>
+<p class="small" style="margin:8px 0 0;text-align:center"><a href="#" id="glocal">Use on this device only, without an account</a></p></div></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
 <input type="file" id="file" accept=".csv,.vcf,.json,text/csv,text/vcard,application/json" hidden>
 
+<script src="config.js"></script>
 <script src="leaflet.js"></script>
 <script>
 {
@@ -244,7 +259,7 @@ const TT={note:'Note',call:'Call',popby:'Pop-by',iov:'Item of value',meeting:'Me
 const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':180,'D':0},dueOnly:false,groups:[],mapGrades:['A+','A','B','C'],mapGroup:'',mapSort:'dist'};
 let S=load();
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.contacts)return Object.assign(structuredClone(DEF),j)}catch(e){}return structuredClone(DEF)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}try{window.SYNC&&SYNC.dirty()}catch(e){}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -638,6 +653,82 @@ function drawM(){const q=MQ.trim().toLowerCase();
   $$('#v-manage [data-ms]').forEach(b=>b.textContent=(b.dataset.ms==='first'?'First name':'Last name')+(MS.k===b.dataset.ms?(MS.d>0?' ▲':' ▼'):''));
   $('#mcount').textContent=L.length+' of '+S.contacts.length+' relationships';
   $('#mbody').innerHTML=L.map(c=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.first||'')}</a></td><td><a href="#" data-open="${esc(c.id)}"><span class="fn-m">${esc(c.first||'')} </span>${esc(c.last||'')}</a></td><td><div class="rk">${GRADES.map(g=>`<button class="${c.grade===g?'on':''}" data-rk="${g}" data-id="${esc(c.id)}" aria-label="Rank ${g}">${g}</button>`).join('')}<button class="del" data-mdel="${esc(c.id)}" aria-label="Delete ${esc(name(c))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></td></tr>`).join('')||'<tr><td colspan="3" class="small">No matches.</td></tr>'}
+/* ---------- account and sync ---------- */
+const SYNC=window.SYNC=(()=>{
+  const AK='sphere-auth',api=()=>{if(window.SPHERE_API)return String(window.SPHERE_API).replace(/\/$/,'');if(/github\.io$/.test(location.hostname)||location.protocol==='file:')return'';return location.origin};
+  let A=null,key=null,timer=null,busy=false,pending=false,lastPull=0,accounts=null;
+  try{A=JSON.parse(localStorage.getItem(AK))}catch(e){}
+  const b64=u=>{let s='';const a=new Uint8Array(u);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)};
+  const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const hx=u=>[...new Uint8Array(u)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const unhx=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+  async function derive(pw,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhx(salt),iterations:310000},base,512));
+    return{auth:hx(bits.slice(0,32)),raw:hx(bits.slice(32))}}
+  const getKey=async()=>key||(key=await crypto.subtle.importKey('raw',unhx(A.raw),'AES-GCM',false,['encrypt','decrypt']));
+  async function seal(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getKey(),new TextEncoder().encode(JSON.stringify(obj)));return b64(iv)+'.'+b64(ct)}
+  async function open(str){const [iv,ct]=str.split('.');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getKey(),unb64(ct));return JSON.parse(new TextDecoder().decode(pt))}
+  async function call(path,opt={}){const r=await fetch(api()+'/api/'+path,{...opt,headers:{'Content-Type':'application/json',...(A&&A.token?{Authorization:'Bearer '+A.token}:{})}});const j=await r.json().catch(()=>({}));if(r.status===401&&A&&path!=='login'){signedOut('Please sign in again.')}return{r,j}}
+  const keep=()=>{try{localStorage.setItem(AK,JSON.stringify(A))}catch(e){}};
+  function signedOut(msg){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}showGate(msg)}
+  function setStatus(t){A&&(A.status=t);const el=$('#syncStat');if(el)el.textContent=t}
+  async function push(){if(!A||busy){pending=true;return}busy=true;pending=false;
+    try{setStatus('Saving…');const data=await seal(S);const {r,j}=await call('vault',{method:'PUT',body:JSON.stringify({base:A.ver||0,data})});
+      if(r.status===409){busy=false;A.dirty=0;keep();await pull(true);toast('Got newer changes from your other device. Check your last change is still there.');return}
+      if(!r.ok)throw new Error(j.error||r.status);A.ver=j.ver;A.synced=Date.now();A.dirty=0;keep();setStatus('Saved to your account '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}
+    catch(e){setStatus('Not synced yet (offline?). Will retry.');pending=true;setTimeout(()=>pending&&push(),20000)}
+    finally{busy=false;if(pending)schedule()}}
+  async function pull(force){if(!A)return;if(A.dirty)return push();if(!force&&Date.now()-lastPull<15000)return;lastPull=Date.now();
+    try{const {r,j}=await call('vault');if(!r.ok)return;
+      if(!j.data){if(S.contacts.length||S.touches.length){A.ver=0;keep();await push()}return}
+      if(j.ver===A.ver&&!force)return;
+      const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+      A.ver=j.ver;A.synced=Date.now();keep();setStatus('Up to date');render()}
+    catch(e){setStatus('Could not reach your account just now.')}}
+  function schedule(){clearTimeout(timer);timer=setTimeout(push,1500)}
+  async function afterLogin(email,token,raw,isNew){A={email,token,raw,ver:0};key=null;keep();
+    if(!isNew){const {j}=await call('vault');if(j.data){if(S.contacts.length){try{localStorage.setItem(KEY+'-before-sync',JSON.stringify(S))}catch(e){}}
+        const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}A.ver=j.ver;keep();hideGate();render();toast('Signed in. Your contacts are loaded.');return}}
+    hideGate();render();if(S.contacts.length){await push();toast('Signed in. Your '+S.contacts.length+' contacts are now saved to your account.')}else toast('Signed in.')}
+  let mode='in';
+  function setMode(m){mode=m;$('#gt').textContent=m==='in'?'Sign in':'Create your account';$('#gbtn').textContent=m==='in'?'Sign in':'Create account';
+    $('#gpw2l').hidden=m==='in';$('#ginvl').hidden=!(m==='up'&&accounts);$('#gswap').textContent=m==='in'?'New here? Create an account':'Have an account? Sign in';
+    $('#gsub').textContent=m==='in'?'Your contacts, synced and locked with your password.':'Pick a password you will remember. It locks your contacts, so it cannot be reset. Keep backups.';
+    $('#gpw').autocomplete=m==='in'?'current-password':'new-password';$('#gerr').textContent=''}
+  function showGate(msg){$('#gate').hidden=false;setMode(accounts===false?'up':'in');if(msg)$('#gerr').textContent=msg}
+  function hideGate(){$('#gate').hidden=true}
+  function wire(){
+    $('#gswap').onclick=e=>{e.preventDefault();setMode(mode==='in'?'up':'in')};
+    $('#glocal').onclick=e=>{e.preventDefault();try{localStorage.setItem('sphere-local-only','1')}catch(x){}hideGate()};
+    $('#gform2').onsubmit=async e=>{e.preventDefault();const email=$('#gem').value.trim().toLowerCase(),pw=$('#gpw').value;$('#gerr').textContent='';
+      if(pw.length<8){$('#gerr').textContent='Use at least 8 characters.';return}
+      if(mode==='up'&&pw!==$('#gpw2').value){$('#gerr').textContent='The two passwords do not match.';return}
+      $('#gbtn').disabled=true;$('#gbtn').textContent=mode==='in'?'Signing in…':'Creating…';
+      try{if(mode==='in'){const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email})});const d=await derive(pw,pj.salt);
+          const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Sign-in failed');await afterLogin(j.email,j.token,d.raw,false)}
+        else{const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const d=await derive(pw,salt);
+          const {r,j}=await call('signup',{method:'POST',body:JSON.stringify({email,salt,auth:d.auth,invite:$('#ginv').value})});if(!r.ok)throw new Error(j.error||'Could not create the account');await afterLogin(j.email,j.token,d.raw,true)}}
+      catch(x){$('#gerr').textContent=x.message==='Failed to fetch'?'Could not reach your Sphere account service. Check your internet.':x.message}
+      finally{$('#gbtn').disabled=false;$('#gbtn').textContent=mode==='in'?'Sign in':'Create account'}}}
+  async function boot(){wire();if(!api())return;
+    try{const {r,j}=await call('ping');if(!r.ok)return;accounts=!!j.accounts}catch(e){return}
+    if(A){pull(true)}else{let lo=false;try{lo=localStorage.getItem('sphere-local-only')==='1'}catch(e){}if(!lo)showGate()}
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&A){pending?push():pull()}});
+    window.addEventListener('focus',()=>{if(A&&!pending)pull()});}
+  function card(){if(!api())return`<p style="margin-top:0">Sign-in and syncing between your phone and computer are not switched on yet for this copy of Sphere.</p>`;
+    if(!A)return`<p style="margin-top:0">You are using Sphere on this device only. Sign in to keep your contacts in sync on all your devices.</p><button class="btn pri" data-act="signin">Sign in or create account</button>`;
+    return`<p style="margin-top:0">Signed in as <b>${esc(A.email)}</b>. Changes save to your account and show up on your other devices.</p><p class="small" id="syncStat">${esc(A.status||(A.synced?'Last synced '+new Date(A.synced).toLocaleString():'Not synced yet'))}</p>
+      <div class="btns"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="chpw">Change password</button><button class="btn ghost" data-act="signout">Sign out</button></div>
+      <p class="small">Your contacts are locked with your password before they leave this device. Nobody else can read them, which also means a forgotten password cannot be reset. Keep a backup now and then.</p>`}
+  async function signout(){try{await call('logout',{method:'POST',body:'{}'})}catch(e){}A=null;key=null;try{localStorage.removeItem(AK);localStorage.removeItem('sphere-local-only')}catch(e){}render();showGate('Signed out. Your contacts stay saved in your account.')}
+  async function changePw(){openSheet(`<div class="hd"><h3>Change password</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="cpf"><label class="f">Current password<input type="password" id="cp0" autocomplete="current-password"></label><label class="f">New password<input type="password" id="cp1" autocomplete="new-password" minlength="8"></label><label class="f">New password again<input type="password" id="cp2" autocomplete="new-password"></label><p class="small" id="cperr" style="color:#d23b2a"></p><button class="btn pri" type="submit">Change password</button></form>`);
+    $('#cpf').onsubmit=async e=>{e.preventDefault();const p0=$('#cp0').value,p1=$('#cp1').value;if(p1.length<8){$('#cperr').textContent='Use at least 8 characters.';return}if(p1!==$('#cp2').value){$('#cperr').textContent='The new passwords do not match.';return}
+      try{const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email:A.email})});const old=await derive(p0,pj.salt);const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const nd=await derive(p1,salt);
+        const iv=crypto.getRandomValues(new Uint8Array(12));const k2=await crypto.subtle.importKey('raw',unhx(nd.raw),'AES-GCM',false,['encrypt']);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k2,new TextEncoder().encode(JSON.stringify(S)));
+        const {r,j}=await call('password',{method:'POST',body:JSON.stringify({oldAuth:old.auth,salt,auth:nd.auth,data:b64(iv)+'.'+b64(ct)})});if(!r.ok)throw new Error(j.error||'Could not change it');
+        A.token=j.token;A.raw=nd.raw;A.ver=j.ver;key=null;keep();closeSheet();toast('Password changed. Sign in with the new one on your other devices.')}catch(x){$('#cperr').textContent=x.message}}}
+  return{boot,card,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
+})();
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
@@ -729,6 +820,8 @@ function renderMore(){
   <form class="card" id="gform"><div class="goals">${[['note','Notes'],['call','Calls'],['popby','Pop-bys']].map(([k,l])=>`<label class="f">${l}<input type="number" min="0" name="${k}" value="${S.goals[k]}"></label>`).join('')}</div>
   <h2 style="margin-top:6px">Reach out every (days)</h2><div class="goals" style="grid-template-columns:repeat(5,minmax(0,1fr))">${GRADES.map(g=>`<label class="f">${g}<input type="number" min="0" name="c_${g}" value="${S.cadence[g]}"></label>`).join('')}</div>
   <p class="small">0 means that grade never shows as due. D contacts are left out of your plan.</p><button class="btn pri" type="submit">Save goals</button></form>
+  <h2>Account and sync</h2>
+  <div class="card" id="syncCard">${SYNC.card()}</div>
   <h2>Google Calendar</h2>
   <div class="card">${gConnected()?`<p style="margin-top:0">Connected to <b>${esc(S.gcal.calName)}</b>. Tapping + Cal adds the date there in one tap, repeating yearly, with an email and a phone alert 7 days before. Dates already added show a green check.</p><div class="btns"><button class="btn" data-act="gpick">Change calendar</button><button class="btn ghost" data-act="gdisc">Disconnect</button></div>`
    :`<p style="margin-top:0">Connect once and + Cal adds dates straight into your calendar, no extra screens.</p><label class="f">Google Client ID<input type="text" id="gcid" value="${esc((S.gcal||{}).clientId||'')}" placeholder="1234-abc.apps.googleusercontent.com"></label><button class="btn pri" data-act="gconnect">Connect Google Calendar</button>
@@ -776,6 +869,10 @@ document.addEventListener('click',e=>{
   if(k==='delall')ask('Delete all '+S.contacts.length+' contacts and their history? Your goals and items of value stay. Tap Back up everything first if you might want them back.','Delete all contacts',()=>delContacts(S.contacts.map(c=>c.id)));
   if(k==='icsnew')exportICS(true);
   if(k==='gaddall')gAddAll();
+  if(k==='signin')SYNC.showGate();
+  if(k==='syncnow'){SYNC.push().then(()=>SYNC.pull(true))}
+  if(k==='signout')ask('Sign out on this device? Your contacts stay in your account.','Sign out',()=>SYNC.signout());
+  if(k==='chpw')SYNC.changePw();
   if(k==='gconnect'){const v=($('#gcid')||{}).value||'';if(!/apps\.googleusercontent\.com$/.test(v.trim())){toast('Paste the Client ID that ends in apps.googleusercontent.com');return}S.gcal={...(S.gcal||{}),clientId:v.trim()};save();GTOK=null;gPickCal()}
   if(k==='gdisc'){S.gcal={};GTOK=null;save();render();toast('Google Calendar disconnected')}
   if(k==='gpick')gPickCal();
@@ -861,6 +958,7 @@ function loadSample(){
   save();render();toast('Sample contacts loaded. Remove them any time under More.');
 }
 
+SYNC.boot();
 render();
 try{if(gConnected())loadGIS().catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

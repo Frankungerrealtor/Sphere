@@ -1,0 +1,1 @@
+window.SPHERE_API='';

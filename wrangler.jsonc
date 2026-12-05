@@ -1,0 +1,10 @@
+{
+  // Sphere sync service: serves the app and stores each account's encrypted contacts.
+  "name": "sphere",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  "vars": { "ALLOWED_ORIGINS": "https://frankungerrealtor.github.io" }
+}
