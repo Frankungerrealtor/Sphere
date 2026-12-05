@@ -263,12 +263,13 @@ input[type=text],input[type=tel],input[type=email],input[type=password],input[ty
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="pane" id="pane"></div></div>
 <div id="gate" hidden><div class="gbox"><div class="glogo"><img src="icon-192.png" alt="" width="56" height="56"><b>Sphere</b></div>
 <h2 id="gt" style="margin:6px 0 4px">Sign in</h2><p class="small" id="gsub" style="margin:0 0 14px">Your contacts, synced and locked with your password.</p>
-<form id="gform2"><label class="f" id="geml">Email or username<input type="text" id="gem" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-<label class="f">Password<input type="password" id="gpw" autocomplete="current-password" required minlength="8"></label>
+<form id="gform2"><label class="f" id="geml">Email<input type="text" id="gem" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label class="f" id="gpwl">Password<input type="password" id="gpw" autocomplete="current-password" minlength="8"></label>
 <label class="f" id="gpw2l" hidden>Password again<input type="password" id="gpw2" autocomplete="new-password"></label>
 <label class="f" id="ginvl" hidden>Invite code <span style="font-weight:400">(only if someone invited you)</span><input type="text" id="ginv" autocomplete="off"></label>
 <p class="small" id="gerr" style="color:#d23b2a;min-height:1.2em;margin:0 0 8px"></p>
 <button class="btn pri" type="submit" id="gbtn" style="width:100%">Sign in</button></form>
+<p class="small" id="gforgotp" style="margin:12px 0 0;text-align:center"><a href="#" id="gforgot">Forgot password?</a></p>
 <p class="small" id="gswapp" style="margin:14px 0 0;text-align:center"><a href="#" id="gswap">New here? Create an account</a></p>
 </div></div>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
@@ -773,8 +774,19 @@ const SYNC=window.SYNC=(()=>{
   async function open(str){const [iv,ct]=str.split('.');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getKey(),unb64(ct));return JSON.parse(new TextDecoder().decode(pt))}
   async function call(path,opt={}){const r=await fetch(api()+'/api/'+path,{...opt,headers:{'Content-Type':'application/json',...(A&&A.token?{Authorization:'Bearer '+A.token}:{})}});const j=await r.json().catch(()=>({}));if(r.status===401&&A&&path!=='login'){signedOut('Please sign in again.')}return{r,j}}
   const keep=()=>{try{localStorage.setItem(AK,JSON.stringify(A))}catch(e){}};
-  const plan=j=>{if(!A||!j)return;for(const k of['role','plan','trialEnds','support','name'])if(j[k]!==undefined)A[k]=j[k];if(j.status)A.plan=j.status;if(A.plan!=='paused')A.paused=0;keep()};
+  const plan=j=>{if(!A||!j)return;for(const k of['role','plan','trialEnds','support','name','card','hasCard','cardActive','paidThrough','isEmail'])if(j[k]!==undefined)A[k]=j[k];if(j.status)A.plan=j.status;if(A.plan!=='paused')A.paused=0;keep()};
   const planLine=()=>!A?'':A.plan==='paused'?`<p class="small" style="color:#d23b2a;font-weight:600">This account is paused, so changes are not being saved to your account.${A.support?' Contact '+esc(A.support)+'.':''}</p>`:A.plan==='trial'&&A.trialEnds?`<p class="small">Free trial until <b>${esc(new Date(A.trialEnds+'T12:00').toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}))}</b>.${A.support?' To keep going after that, contact '+esc(A.support)+'.':''}</p>`:'';
+  const payLine=()=>{if(!A||A.role==='owner'||!A.card)return'';
+    const thru=A.paidThrough?new Date(A.paidThrough+'T12:00').toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}):'';
+    if(A.cardActive)return`<p class="small">Paying by card${thru?', paid to <b>'+esc(thru)+'</b>':''}.</p><div class="btns"><button class="btn" data-act="payportal">Manage my card</button></div>`;
+    return`<div class="btns"><button class="btn pri" data-act="paycard">Pay by card (monthly)</button>${A.hasCard?'<button class="btn" data-act="payportal">Manage my card</button>':''}</div><p class="small">Card payments renew every month and switch your account on right away.</p>`};
+  async function pay(kind){try{toast('Opening the secure card page…');const {r,j}=await call('pay/'+kind,{method:'POST',body:JSON.stringify({back:location.origin+location.pathname})});if(!r.ok)throw new Error(j.error||'Could not open the card page');location.href=j.url}catch(x){toast(x.message)}}
+  async function changeEmail(){openSheet(`<div class="hd"><h3>Sign in with your email</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="cef"><p class="small" style="margin-top:0">You sign in as <b>${esc(A.email)}</b>. Switch to your email address so you can use Forgot password. Your contacts and password stay the same.</p><label class="f">Email address<input type="email" id="ce1" autocomplete="email" autocapitalize="none" spellcheck="false" value="${A.isEmail?esc(A.email):''}"></label><label class="f">Your password<input type="password" id="ce0" autocomplete="current-password"></label><p class="small" id="ceerr" style="color:#d23b2a;min-height:1.2em"></p><button class="btn pri" type="submit">Save</button></form>`);
+    $('#cef').onsubmit=async e=>{e.preventDefault();const ne=$('#ce1').value.trim().toLowerCase(),pw=$('#ce0').value;$('#ceerr').textContent='';
+      if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(ne)){$('#ceerr').textContent='Type a full email address.';return}
+      try{const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email:A.email})});const d=await derive(pw,pj.salt);
+        const {r,j}=await call('email',{method:'POST',body:JSON.stringify({newEmail:ne,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Could not change it');
+        A.email=j.email;A.isEmail=true;keep();closeSheet();render();toast('Done. Sign in with '+j.email+' from now on.')}catch(x){$('#ceerr').textContent=x.message}}}
   function signedOut(msg){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}showGate(msg)}
   // Ask for the password again after this long without opening the app (0 = never).
   const LOCK_MS=24*36e5;
@@ -798,22 +810,30 @@ const SYNC=window.SYNC=(()=>{
       A.ver=j.ver;A.synced=Date.now();keep();setStatus('Up to date');render()}
     catch(e){setStatus('Could not reach your account just now.')}}
   function schedule(){clearTimeout(timer);timer=setTimeout(push,1500)}
-  async function afterLogin(email,token,raw,isNew,info){A={email,token,raw,ver:0,seen:Date.now()};key=null;plan(info);keep();
+  async function afterLogin(email,token,raw,isNew,info){accounts=true;A={email,token,raw,ver:0,seen:Date.now()};key=null;plan(info);keep();
     if(!isNew){const {j}=await call('vault');if(j.data){if(S.contacts.length){try{localStorage.setItem(KEY+'-before-sync',JSON.stringify(S))}catch(e){}}
         const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}A.ver=j.ver;keep();hideGate();render();toast('Signed in. Your contacts are loaded.');return}}
     hideGate();render();if(S.contacts.length){await push();toast('Signed in. Your '+S.contacts.length+' contacts are now saved to your account.')}else toast('Signed in.')}
-  let mode='in';
-  const BT={in:'Sign in',up:'Create account',set:'Save my password'};
-  function setMode(m){mode=m;$('#gt').textContent=m==='in'?'Sign in':m==='set'?'Choose your own password':accounts?'Create your account':'Create the owner account';$('#gbtn').textContent=BT[m];
-    $('#gpw2l').hidden=m==='in';$('#ginvl').hidden=!(m==='up'&&accounts);$('#geml').hidden=m==='set';$('#gem').required=m!=='set';$('#gswapp').hidden=m==='set'||(!signupOpen&&m==='in');
+  let mode='in',resetOn=false,resetTok='';
+  const BT={in:'Sign in',up:'Create account',set:'Save my password',forgot:'Email me a reset link',reset:'Save new password'};
+  function setMode(m){mode=m;$('#gt').textContent=m==='in'?'Sign in':m==='set'?'Choose your own password':m==='forgot'?'Reset your password':m==='reset'?'Choose a new password':accounts?'Create your account':'Create the owner account';$('#gbtn').textContent=BT[m];
+    $('#gpw2l').hidden=m==='in'||m==='forgot';$('#gpwl').hidden=m==='forgot';$('#ginvl').hidden=!(m==='up'&&accounts);$('#geml').hidden=m==='set'||m==='reset';$('#gem').required=m!=='set'&&m!=='reset';$('#gswapp').hidden=m==='set'||m==='reset'||(!signupOpen&&(m==='in'||m==='forgot'));
+    $('#gforgotp').hidden=!(m==='in'||m==='forgot');$('#gforgot').textContent=m==='forgot'?'Back to sign in':'Forgot password?';$('#gerr').style.color='#d23b2a';
     $('#gswap').textContent=m==='in'?'New here? Create an account':'Have an account? Sign in';
-    $('#gsub').textContent=m==='in'?'Your contacts, synced and locked with your password.':m==='set'?'You signed in with a temporary password. Pick your own now. It locks your contacts, so it cannot be reset. Keep backups.':'Pick a password you will remember. It locks your contacts, so it cannot be reset. Keep backups.';
+    $('#gsub').textContent=m==='in'?'Your contacts, synced and locked with your password.':m==='set'?'You signed in with a temporary password. Pick your own now. It locks your contacts, so keep it safe.':m==='forgot'?(resetOn?'Type the email you sign in with. We will email you a link to choose a new password.':'Password reset by email is not switched on yet.'+(SUPPORT_TXT()?' Contact '+SUPPORT_TXT()+' to reset it.':' Ask whoever set up your account to reset it.')):m==='reset'?'Pick a new password. Contacts saved online were locked with the old one, so this device (and any other you use Sphere on) puts its copy back when you sign in.':'Pick a password you will remember. It locks your contacts, so keep it safe and keep backups.';
+    $('#gbtn').hidden=m==='forgot'&&!resetOn;
     $('#gpw').autocomplete=m==='in'?'current-password':'new-password';if(m==='set')$('#gpw').value='';$('#gerr').textContent=''}
-  function showGate(msg){$('#gate').hidden=false;setMode(accounts===false?'up':'in');if(msg)$('#gerr').textContent=msg}
+  let supportTxt='';const SUPPORT_TXT=()=>supportTxt;
+  function showGate(msg,ok){$('#gate').hidden=false;setMode(resetTok?'reset':accounts===false?'up':'in');if(msg){$('#gerr').textContent=msg;if(ok)$('#gerr').style.color='var(--ok,#1f7a4f)'}}
   function hideGate(){$('#gate').hidden=true}
   function wire(){
-    $('#gswap').onclick=e=>{e.preventDefault();setMode(mode==='in'?'up':'in')};
+    $('#gswap').onclick=e=>{e.preventDefault();setMode(mode==='in'||mode==='forgot'?'up':'in')};
+    $('#gforgot').onclick=e=>{e.preventDefault();setMode(mode==='forgot'?'in':'forgot')};
     $('#gform2').onsubmit=async e=>{e.preventDefault();const email=$('#gem').value.trim().toLowerCase(),pw=$('#gpw').value;$('#gerr').textContent='';
+      if(mode==='forgot'){if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)){$('#gerr').textContent='Type the email address you sign in with.';return}
+        $('#gbtn').disabled=true;try{await call('forgot',{method:'POST',body:JSON.stringify({email})});setMode('in');$('#gem').value=email;$('#gerr').style.color='var(--ok,#1f7a4f)';$('#gerr').textContent='If that email has a Sphere account, a reset link is on its way. It works for one hour. Check your spam folder too.'}
+        catch(x){$('#gerr').textContent='Could not reach your Sphere account service. Check your internet.'}finally{$('#gbtn').disabled=false}return}
+      if(mode==='up'&&!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)){$('#gerr').textContent='Use your email address.';return}
       if(pw.length<8){$('#gerr').textContent='Use at least 8 characters.';return}
       if(mode!=='in'&&pw!==$('#gpw2').value){$('#gerr').textContent='The two passwords do not match.';return}
       $('#gbtn').disabled=true;$('#gbtn').textContent=mode==='in'?'Signing in…':mode==='set'?'Saving…':'Creating…';
@@ -821,6 +841,9 @@ const SYNC=window.SYNC=(()=>{
           const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Sign-in failed');
           if(j.mustChange){temp={email:j.email,token:j.token,auth:d.auth,info:j,pw};$('#gpw2').value='';setMode('set');return}
           await afterLogin(j.email,j.token,d.raw,false,j)}
+        else if(mode==='reset'){const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const d=await derive(pw,salt);
+          const {r,j}=await call('reset',{method:'POST',body:JSON.stringify({token:resetTok,salt,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Could not reset the password');
+          resetTok='';history.replaceState(null,'',location.pathname+location.search);await afterLogin(j.email,j.token,d.raw,true,j);toast('New password saved. You are signed in.')}
         else if(mode==='set'){if(!temp)throw new Error('Sign in again with your temporary password.');
           if(pw===temp.pw)throw new Error('Pick a password different from the temporary one.');
           const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const nd=await derive(pw,salt);
@@ -833,16 +856,20 @@ const SYNC=window.SYNC=(()=>{
       catch(x){$('#gerr').textContent=x.message==='Failed to fetch'?'Could not reach your Sphere account service. Check your internet.':x.message}
       finally{$('#gbtn').disabled=false;$('#gbtn').textContent=BT[mode]}}}
   async function boot(){wire();if(!api())return;
-    try{const {r,j}=await call('ping');if(r.ok){accounts=!!j.accounts;signupOpen=j.signup!==false}}catch(e){}
+    const hm=/^#reset=([0-9a-f]{64})$/.exec(location.hash);if(hm){resetTok=hm[1];if(A){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}}}
+    if(location.hash==='#paid'){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('Thanks! Your card payment is being recorded. It can take a minute to show.'),800)}
+    try{const {r,j}=await call('ping');if(r.ok){accounts=!!j.accounts;signupOpen=j.signup!==false;resetOn=!!j.reset;supportTxt=j.support||''}}catch(e){}
+    window.addEventListener('hashchange',()=>{const m=/^#reset=([0-9a-f]{64})$/.exec(location.hash);if(m){resetTok=m[1];if(A){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}}showGate()}});
+    if(resetTok){showGate();return}
     if(A&&await lockIfIdle())A=null;else if(A)touch();
     if(A){call('me').then(({r,j})=>{if(r.ok){plan(j);const c=$('#syncCard');if(c)c.innerHTML=card()}}).catch(()=>{});pull(true)}else if($('#gate').hidden)showGate()
     document.addEventListener('visibilitychange',async()=>{if(!A)return;if(document.visibilityState!=='visible'){touch();return}if(await lockIfIdle())return;touch();pending?push():pull()});
     window.addEventListener('focus',()=>{if(A&&!pending)pull()});}
   function card(){if(!api())return`<p style="margin-top:0">Sign-in and syncing between your phone and computer are not switched on yet for this copy of Sphere.</p>`;
     if(!A)return`<p style="margin-top:0">You are using Sphere on this device only. Sign in to keep your contacts in sync on all your devices.</p><button class="btn pri" data-act="signin">Sign in or create account</button>`;
-    return`<p style="margin-top:0">Signed in as <b>${esc(A.email)}</b>. Changes save to your account and show up on your other devices.</p>${planLine()}${A.role==='owner'?`<p><a class="btn" href="${esc(api())}/admin" target="_blank" rel="noopener">Manage customer accounts</a></p>`:''}<p class="small" id="syncStat">${esc(A.status||(A.synced?'Last synced '+new Date(A.synced).toLocaleString():'Not synced yet'))}</p>
+    return`<p style="margin-top:0">Signed in as <b>${esc(A.email)}</b>. Changes save to your account and show up on your other devices.</p>${A.isEmail===false?`<p class="small" style="font-weight:600">You sign in with a username. Switch to your email address so Forgot password can email you a reset link.</p><div class="btns"><button class="btn pri" data-act="chemail">Use my email to sign in</button></div>`:''}${planLine()}${payLine()}${A.role==='owner'?`<p><a class="btn" href="${esc(api())}/admin" target="_blank" rel="noopener">Manage customer accounts</a></p>`:''}<p class="small" id="syncStat">${esc(A.status||(A.synced?'Last synced '+new Date(A.synced).toLocaleString():'Not synced yet'))}</p>
       <div class="btns"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="chpw">Change password</button><button class="btn ghost" data-act="signout">Sign out</button></div>
-      <p class="small">Your contacts are locked with your password before they leave this device. Nobody else can read them, which also means a forgotten password cannot be reset. Keep a backup now and then.</p>`}
+      <p class="small">Your contacts are locked with your password before they leave this device, so nobody else can read them. If you forget your password, Forgot password lets you pick a new one and this device puts your contacts back. Keep a backup now and then.</p>`}
   async function signout(){try{await call('logout',{method:'POST',body:'{}'})}catch(e){}A=null;key=null;try{localStorage.removeItem(AK);localStorage.removeItem('sphere-local-only')}catch(e){}render();showGate('Signed out. Your contacts stay saved in your account.')}
   async function changePw(){openSheet(`<div class="hd"><h3>Change password</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="cpf"><label class="f">Current password<input type="password" id="cp0" autocomplete="current-password"></label><label class="f">New password<input type="password" id="cp1" autocomplete="new-password" minlength="8"></label><label class="f">New password again<input type="password" id="cp2" autocomplete="new-password"></label><p class="small" id="cperr" style="color:#d23b2a"></p><button class="btn pri" type="submit">Change password</button></form>`);
     $('#cpf').onsubmit=async e=>{e.preventDefault();const p0=$('#cp0').value,p1=$('#cp1').value;if(p1.length<8){$('#cperr').textContent='Use at least 8 characters.';return}if(p1!==$('#cp2').value){$('#cperr').textContent='The new passwords do not match.';return}
@@ -850,7 +877,7 @@ const SYNC=window.SYNC=(()=>{
         const iv=crypto.getRandomValues(new Uint8Array(12));const k2=await crypto.subtle.importKey('raw',unhx(nd.raw),'AES-GCM',false,['encrypt']);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k2,new TextEncoder().encode(JSON.stringify(S)));
         const {r,j}=await call('password',{method:'POST',body:JSON.stringify({oldAuth:old.auth,salt,auth:nd.auth,data:b64(iv)+'.'+b64(ct)})});if(!r.ok)throw new Error(j.error||'Could not change it');
         A.token=j.token;A.raw=nd.raw;A.ver=j.ver;key=null;keep();closeSheet();toast('Password changed. Sign in with the new one on your other devices.')}catch(x){$('#cperr').textContent=x.message}}}
-  return{boot,card,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
+  return{boot,card,pay,changeEmail,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
 })();
 /* ---------- confirm ---------- */
 function ask2(msg,yes,fn,who){ask(msg,yes,()=>setTimeout(()=>ask('Second check: '+(who||'this contact')+' and all their history will be gone for good. Delete now?','Yes, delete for good',fn),30))}
@@ -1021,6 +1048,9 @@ document.addEventListener('click',e=>{
   if(k==='syncnow'){SYNC.push().then(()=>SYNC.pull(true))}
   if(k==='signout')ask('Sign out on this device? Your contacts stay in your account.','Sign out',()=>SYNC.signout());
   if(k==='chpw')SYNC.changePw();
+  if(k==='paycard')SYNC.pay('checkout');
+  if(k==='payportal')SYNC.pay('portal');
+  if(k==='chemail')SYNC.changeEmail();
   if(k==='gconnect'){const v=($('#gcid')||{}).value||'';if(!/apps\.googleusercontent\.com$/.test(v.trim())){toast('Paste the Client ID that ends in apps.googleusercontent.com');return}S.gcal={...(S.gcal||{}),clientId:v.trim()};save();GTOK=null;gPickCal()}
   if(k==='gdisc'){S.gcal={};GTOK=null;save();render();toast('Google Calendar disconnected')}
   if(k==='gpick')gPickCal();

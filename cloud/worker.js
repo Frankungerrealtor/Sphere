@@ -16,6 +16,13 @@ const SESSION_DAYS = 90;
 const USER_RE = /^(?:[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}|[a-z0-9._-]{2,40})$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SALT_RE = /^[0-9a-f]{32}$/, AUTH_RE = /^[0-9a-f]{64}$/;
+// New accounts and changed sign-ins must be email addresses. Older username accounts can still sign in.
+const EMAIL_RE = /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i;
+const RESET_MIN = 60;          // a reset link works for an hour
+const CARD_GRACE_DAYS = 7;     // a card customer pauses this long after their paid-through date
+const STRIPE_TOLERANCE_S = 300;
+const formBody = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+const plusDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -53,6 +60,9 @@ export default {
       for (const [k, v] of Object.entries(h)) out.headers.set(k, v);
       return out;
     }
+    if (url.pathname === '/stripe/webhook' && req.method === 'POST') return env.STORE.get(env.STORE.idFromName('main')).fetch(req);
+    // Server code and setup notes are not part of the app.
+    if (/^\/(cloud|deploy)\/|^\/(wrangler\.jsonc|SETUP\.md|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
     return env.ASSETS.fetch(req);
   }
 };
@@ -60,7 +70,9 @@ export default {
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const err = (m, status = 400) => json({ error: m }, status);
 // Owners are always active. A trial past its end date counts as paused.
-const effective = u => u.role === 'owner' ? 'active' : u.status === 'trial' && u.trial_ends && u.trial_ends < today() ? 'paused' : (u.status || 'active');
+// A card customer whose payments stopped pauses CARD_GRACE_DAYS after their paid-through date.
+const effective = u => u.role === 'owner' ? 'active' : u.status === 'trial' && u.trial_ends && u.trial_ends < today() ? 'paused'
+  : u.status === 'active' && u.stripe_sub && u.paid_through && plusDays(u.paid_through, CARD_GRACE_DAYS) < today() ? 'paused' : (u.status || 'active');
 
 export class Store extends DurableObject {
   constructor(ctx, env) {
@@ -69,10 +81,13 @@ export class Store extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY, salt TEXT, hsalt TEXT, hash TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, email TEXT, exp INTEGER);
       CREATE TABLE IF NOT EXISTS vaults(email TEXT PRIMARY KEY, ver INTEGER, data TEXT, updated INTEGER);
-      CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY, n INTEGER, t INTEGER);`);
+      CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY, n INTEGER, t INTEGER);
+      CREATE TABLE IF NOT EXISTS resets(token TEXT PRIMARY KEY, email TEXT, exp INTEGER);
+      CREATE TABLE IF NOT EXISTS payments(inv TEXT PRIMARY KEY, email TEXT, amount TEXT, through TEXT, at INTEGER);`);
     // Columns added when Sphere became a multi-customer service. Older stores get them here.
     const cols = new Set(this.sql.exec('PRAGMA table_info(users)').toArray().map(c => c.name));
-    for (const [c, def] of [['role', "TEXT DEFAULT 'customer'"], ['status', "TEXT DEFAULT 'active'"], ['trial_ends', "TEXT DEFAULT ''"], ['must_change', 'INTEGER DEFAULT 0'], ['name', "TEXT DEFAULT ''"], ['last_seen', 'INTEGER DEFAULT 0']])
+    for (const [c, def] of [['role', "TEXT DEFAULT 'customer'"], ['status', "TEXT DEFAULT 'active'"], ['trial_ends', "TEXT DEFAULT ''"], ['must_change', 'INTEGER DEFAULT 0'], ['name', "TEXT DEFAULT ''"], ['last_seen', 'INTEGER DEFAULT 0'],
+      ['stripe_customer', "TEXT DEFAULT ''"], ['stripe_sub', "TEXT DEFAULT ''"], ['paid_through', "TEXT DEFAULT ''"]])
       if (!cols.has(c)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${c} ${def}`);
     // The earliest account is the owner if none is marked yet (stores made before owners existed).
     if (!this.one("SELECT email FROM users WHERE role='owner'")) {
@@ -105,7 +120,61 @@ export class Store extends DurableObject {
   }
   support() { return txt(this.env.SUPPORT, 200); }
   info(u) {
-    return { email: u.email, name: u.name || '', role: u.role, status: effective(u), trialEnds: u.trial_ends || '', mustChange: !!u.must_change, support: this.support() };
+    return { email: u.email, name: u.name || '', role: u.role, status: effective(u), trialEnds: u.trial_ends || '', mustChange: !!u.must_change, support: this.support(),
+      card: this.cardOn(), hasCard: !!u.stripe_customer, cardActive: !!u.stripe_sub && u.stripe_sub !== 'ended', paidThrough: u.paid_through || '', isEmail: EMAIL_RE.test(u.email) };
+  }
+  cardOn() { return !!(this.env.STRIPE_SECRET_KEY && this.env.STRIPE_PRICE_ID); }
+  mailOn() { return !!(this.env.RESEND_API_KEY && this.env.MAIL_FROM); }
+  async stripe(path, params) {
+    let r; try { r = await fetch((this.env.STRIPE_API || 'https://api.stripe.com') + '/v1/' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + this.env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded' }, body: formBody(params) }); }
+    catch { return { error: 'Couldn\'t reach Stripe. Try again in a minute.' }; }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { console.log('stripe error', r.status, JSON.stringify(d).slice(0, 300)); return { error: 'Stripe said no (' + r.status + ').' }; }
+    return d;
+  }
+  // Stripe tells us about card payments here. Only events signed with STRIPE_WEBHOOK_SECRET count.
+  async stripeWebhook(req) {
+    const secret = this.env.STRIPE_WEBHOOK_SECRET; if (!secret) return err('Not set up.', 503);
+    const raw = await req.text(); if (raw.length > 512000) return err('Too large.', 413);
+    const parts = {}; for (const kv of (req.headers.get('stripe-signature') || '').split(',')) { const i = kv.indexOf('='); if (i > 0) (parts[kv.slice(0, i)] = parts[kv.slice(0, i)] || []).push(kv.slice(i + 1)); }
+    const ts = Number((parts.t || [])[0]); if (!ts || Math.abs(Date.now() / 1000 - ts) > STRIPE_TOLERANCE_S) return err('Bad signature.', 400);
+    const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const want = hex(await crypto.subtle.sign('HMAC', key, enc.encode(ts + '.' + raw)));
+    if (!(parts.v1 || []).some(v => v.length === want.length && same(v, want))) return err('Bad signature.', 400);
+    let ev; try { ev = JSON.parse(raw); } catch { return err('Bad request.'); }
+    const o = ev && ev.data && ev.data.object || {};
+    const who = () => { const m = (o.parent && o.parent.subscription_details && o.parent.subscription_details.metadata) || (o.subscription_details && o.subscription_details.metadata) || o.metadata || {};
+      for (const e of [m.email, o.client_reference_id]) if (e) { const u = this.one('SELECT * FROM users WHERE email=?', String(e).toLowerCase()); if (u) return u; }
+      return o.customer ? this.one('SELECT * FROM users WHERE stripe_customer=?', o.customer) : null; };
+    const u = who();
+    if (!u || u.role === 'owner') { if (ev.type) console.log('stripe event for unknown account', ev.type, o.id); return json({ received: true }); }
+    if (ev.type === 'checkout.session.completed') {
+      this.sql.exec('UPDATE users SET stripe_customer=?, stripe_sub=COALESCE(?, stripe_sub) WHERE email=?', o.customer || u.stripe_customer, o.subscription || null, u.email);
+    } else if (ev.type === 'invoice.paid' || ev.type === 'invoice.payment_succeeded') {
+      if (!o.id || this.one('SELECT inv FROM payments WHERE inv=?', o.id)) return json({ received: true });
+      const line = (o.lines && o.lines.data || [])[0] || {};
+      const end = line.period && line.period.end ? new Date(line.period.end * 1000).toISOString().slice(0, 10) : plusDays(today(), 31);
+      const through = u.paid_through && u.paid_through > end ? u.paid_through : end;
+      const sub = o.subscription || (o.parent && o.parent.subscription_details && o.parent.subscription_details.subscription) || u.stripe_sub || 'card';
+      const cur = String(o.currency || '').toUpperCase(), amount = '$' + (Number(o.amount_paid || 0) / 100).toFixed(2) + (cur && cur !== 'USD' ? ' ' + cur : '');
+      this.sql.exec('INSERT INTO payments(inv,email,amount,through,at) VALUES(?,?,?,?,?)', o.id, u.email, amount, through, Date.now());
+      // A paid card turns a trial or a lapsed card account back on. An account the owner paused by hand stays paused.
+      this.sql.exec("UPDATE users SET paid_through=?, stripe_sub=?, stripe_customer=COALESCE(NULLIF(?,''), stripe_customer), trial_ends='', status=CASE WHEN status='paused' THEN 'paused' ELSE 'active' END WHERE email=?",
+        through, sub, o.customer || '', u.email);
+    } else if (ev.type === 'customer.subscription.deleted') {
+      // Card payments stopped: the account keeps working to the paid-through date, then pauses.
+      this.sql.exec("UPDATE users SET stripe_sub='ended' WHERE email=?", u.email);
+    }
+    return json({ received: true });
+  }
+  async sendMail(to, subject, lines, link, button) {
+    const e = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:520px">${lines.map(l => `<p>${e(l)}</p>`).join('')}` +
+      `<p><a href="${e(link)}" style="display:inline-block;background:#1f78c1;color:#fff;padding:11px 20px;border-radius:6px;text-decoration:none">${e(button)}</a></p><p style="font-size:13px;color:#555">Or copy this link: ${e(link)}</p></div>`;
+    const r = await fetch(this.env.RESEND_URL || 'https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + this.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: 'Sphere <' + this.env.MAIL_FROM + '>', to: [to], subject, html, text: lines.join('\n\n') + '\n\n' + button + ': ' + link }) });
+    if (!r.ok) console.log('resend error', r.status, (await r.text().catch(() => '')).slice(0, 300));
+    return r.ok;
   }
   pausedMsg() { const s = this.support(); return 'This account is paused, so changes are not being saved.' + (s ? ' Contact ' + s + '.' : ''); }
 
@@ -114,6 +183,7 @@ export class Store extends DurableObject {
     catch (e) { console.error(e && e.stack || e); return err('Something went wrong on the server. Please try again.', 500); }
   }
   async route(req) {
+    if (new URL(req.url).pathname === '/stripe/webhook') return this.stripeWebhook(req);
     const path = new URL(req.url).pathname.replace(/^\/api\//, '');
     let b = null;
     if (req.method === 'POST' || req.method === 'PUT') {
@@ -125,7 +195,38 @@ export class Store extends DurableObject {
     const hasOwner = () => !!this.one("SELECT email FROM users WHERE role='owner'");
 
     // ---------- no sign-in needed ----------
-    if (path === 'ping') return json({ ok: true, accounts: hasOwner(), signup: !hasOwner() || !!this.env.INVITE_CODE, support: this.support() });
+    if (path === 'ping') return json({ ok: true, accounts: hasOwner(), signup: !hasOwner() || !!this.env.INVITE_CODE, support: this.support(), reset: this.mailOn() });
+
+    if (path === 'forgot' && b) {
+      // Always the same answer, so nobody can use this to find out who has an account.
+      const email = String(b.email || '').trim().toLowerCase(), done = json({ ok: true, mail: this.mailOn() });
+      if (!this.mailOn() || !EMAIL_RE.test(email)) return done;
+      if (this.limited('forgot:' + email, 3, 60) || this.limited('forgotip:' + ip, 10, 60)) return done;
+      this.hit('forgot:' + email, 60); this.hit('forgotip:' + ip, 60);
+      const u = this.one('SELECT email FROM users WHERE email=?', email);
+      if (!u) return done;
+      const t = rand(32);
+      this.sql.exec('DELETE FROM resets WHERE email=? OR exp<?', email, Date.now());
+      this.sql.exec('INSERT INTO resets(token,email,exp) VALUES(?,?,?)', await sha(t), email, Date.now() + RESET_MIN * 60000);
+      const link = new URL(req.url).origin + '/#reset=' + t;
+      await this.sendMail(email, 'Reset your Sphere password', ['Someone (hopefully you) asked to reset the password for your Sphere account.',
+        'Tap the button within the next hour to choose a new password. If you did not ask for this, ignore this email and nothing changes.'], link, 'Choose a new password');
+      return done;
+    }
+
+    if (path === 'reset' && b) {
+      const r = this.one('SELECT email,exp FROM resets WHERE token=?', await sha(String(b.token || '')));
+      if (!r || r.exp < Date.now()) return err('This reset link has expired or was already used. Ask for a new one.', 410);
+      if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth))) return err('Bad request.');
+      const u = this.one('SELECT * FROM users WHERE email=?', r.email); if (!u) return err('This reset link has expired or was already used. Ask for a new one.', 410);
+      // Contacts saved online were locked with the old password and can't be opened any more, so they are
+      // cleared. The person's phone or computer puts its own copy back once they sign in.
+      const hsalt = rand(16);
+      this.sql.exec('UPDATE users SET salt=?,hsalt=?,hash=?,must_change=0 WHERE email=?', b.salt, hsalt, await sha(hsalt + b.auth), u.email);
+      for (const t of ['vaults', 'sessions', 'resets']) this.sql.exec(`DELETE FROM ${t} WHERE email=?`, u.email);
+      this.sql.exec('DELETE FROM tries WHERE k=?', 'login:' + u.email);
+      return json({ token: await this.newSession(u.email), ...this.info(this.one('SELECT * FROM users WHERE email=?', u.email)) });
+    }
 
     if (path === 'prelogin' && b) {
       const email = String(b.email || '').trim().toLowerCase();
@@ -138,7 +239,7 @@ export class Store extends DurableObject {
       // The very first account becomes the owner. After that, sign-up needs the INVITE_CODE secret
       // (optional; the owner normally creates customer accounts from the admin page instead).
       const email = String(b.email || '').trim().toLowerCase();
-      if (!USER_RE.test(email) || email.length > 120) return err('Use an email address, or 2 to 40 letters or numbers with no spaces.');
+      if (!EMAIL_RE.test(email) || email.length > 120) return err('Use your email address to sign up.');
       if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth))) return err('Bad request.');
       if (this.limited('signup:' + ip, 10, 60)) return err('Too many tries. Wait an hour.', 429);
       this.hit('signup:' + ip, 60);
@@ -196,6 +297,33 @@ export class Store extends DurableObject {
       return json({ ver: nv, updated: now });
     }
 
+    if (path === 'email' && b) {
+      // Change the sign-in to an email address. Contacts are not tied to it, so nothing is lost.
+      const ne = String(b.newEmail || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(ne) || ne.length > 120) return err('Type a full email address.');
+      if (!same(await sha(me.hsalt + String(b.auth || '')), me.hash)) return err('Your password is not right.', 401);
+      if (ne === me.email) return json({ ok: true, email: ne });
+      if (this.one('SELECT email FROM users WHERE email=?', ne)) return err('Another account already uses that email.', 409);
+      for (const t of ['users', 'vaults', 'sessions', 'payments', 'resets']) this.sql.exec(`UPDATE ${t} SET email=? WHERE email=?`, ne, me.email);
+      return json({ ok: true, email: ne });
+    }
+
+    if ((path === 'pay/checkout' || path === 'pay/portal') && b) {
+      if (me.role === 'owner') return err('The owner account doesn\'t pay.', 400);
+      if (!this.cardOn()) return err('Card payments aren\'t set up yet.' + (this.support() ? ' Contact ' + this.support() + '.' : ''), 503);
+      const back = String(b.back || '').startsWith('https://') ? String(b.back).split('#')[0] : new URL(req.url).origin + '/';
+      if (path === 'pay/portal') {
+        if (!me.stripe_customer) return err('No card on file yet.', 400);
+        const r = await this.stripe('billing_portal/sessions', { customer: me.stripe_customer, return_url: back });
+        return r.url ? json({ url: r.url }) : err(r.error || 'Couldn\'t open the card page.', 502);
+      }
+      const r = await this.stripe('checkout/sessions', { mode: 'subscription', 'line_items[0][price]': this.env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1',
+        client_reference_id: me.email, 'metadata[email]': me.email, 'subscription_data[metadata][email]': me.email,
+        ...(me.stripe_customer ? { customer: me.stripe_customer } : EMAIL_RE.test(me.email) ? { customer_email: me.email } : {}),
+        success_url: back + '#paid', cancel_url: back });
+      return r.url ? json({ url: r.url }) : err(r.error || 'Couldn\'t start the card payment.', 502);
+    }
+
     if (path === 'password' && b) {
       // Re-encrypted data and the new sign-in check arrive together.
       if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth)) || typeof b.data !== 'string' || b.data.length > MAX_VAULT) return err('Bad request.');
@@ -212,16 +340,19 @@ export class Store extends DurableObject {
       if (me.role !== 'owner') return err('Only the owner can do that.', 403);
       const a = path.slice(6);
       if (a === 'customers') {
-        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,v.updated,LENGTH(v.data) size
+        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,u.stripe_customer,u.stripe_sub,u.paid_through,v.updated,LENGTH(v.data) size,
+          (SELECT amount||' on '||date(at/1000,'unixepoch') FROM payments p WHERE p.email=u.email ORDER BY at DESC LIMIT 1) lastpay
           FROM users u LEFT JOIN vaults v ON v.email=u.email WHERE u.role!='owner' ORDER BY u.created`).toArray();
         return json({ customers: rows.map(r => ({ email: r.email, name: r.name || '', status: r.status, effective: effective(r), trialEnds: r.trial_ends || '',
-          mustChange: !!r.must_change, created: r.created, lastSeen: r.last_seen || 0, saved: r.updated || 0, size: r.size || 0 })), support: this.support() });
+          mustChange: !!r.must_change, created: r.created, lastSeen: r.last_seen || 0, saved: r.updated || 0, size: r.size || 0,
+          card: !!r.stripe_sub && r.stripe_sub !== 'ended', hasCard: !!r.stripe_customer, paidThrough: r.paid_through || '', lastPay: r.lastpay || '' })), support: this.support(), cardOn: this.cardOn(), mailOn: this.mailOn() });
       }
       if (!b) return err('Bad request.');
       const email = String(b.email || '').trim().toLowerCase();
       if (!USER_RE.test(email) || email.length > 120) return err('Use an email address, or 2 to 40 letters or numbers with no spaces.');
       const u = this.one('SELECT * FROM users WHERE email=?', email);
       if (a === 'create') {
+        if (!EMAIL_RE.test(email)) return err('Use the customer\'s email address.');
         if (u) return err('There is already an account for that email.', 409);
         if (!SALT_RE.test(String(b.salt)) || !AUTH_RE.test(String(b.auth))) return err('Bad request.');
         const ends = DATE_RE.test(String(b.trialEnds || '')) ? b.trialEnds : '';
@@ -235,6 +366,8 @@ export class Store extends DurableObject {
         if (!['trial', 'active', 'paused'].includes(b.status)) return err('Bad status.');
         const ends = b.trialEnds === undefined ? u.trial_ends : DATE_RE.test(String(b.trialEnds)) ? b.trialEnds : '';
         this.sql.exec('UPDATE users SET status=?,trial_ends=?,name=COALESCE(?,name) WHERE email=?', b.status, ends || '', b.name === undefined ? null : txt(b.name, 80), email);
+        // Marked paid by hand (e-Transfer etc.): a stopped or overdue card no longer pauses the account.
+        if (b.status === 'active') this.sql.exec("UPDATE users SET stripe_sub=CASE WHEN stripe_sub='ended' THEN '' ELSE stripe_sub END, paid_through=CASE WHEN paid_through<>'' AND paid_through<? THEN '' ELSE paid_through END WHERE email=?", today(), email);
         return json({ ok: true });
       }
       if (a === 'reset') {
