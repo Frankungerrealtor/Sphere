@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Sphere · Customer accounts</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--navy:#1b5c9b;--blue:#12a7ea;--ground:#eef1f5;--line:#dfe4ea;--ink:#1f2a37;--mute:#6b7785;--red:#d23b2a;--green:#1f9d55;--amber:#c27c0e}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--ground);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
+header img{border-radius:8px}header b{font-size:18px}header .sp{flex:1}
+header button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+main{max-width:1000px;margin:0 auto;padding:20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+h2{margin:0 0 12px;font-size:18px}
+label{display:block;font-size:13px;font-weight:600;margin:0 0 10px}
+input{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 14px}
+.btn{display:inline-block;background:#fff;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.btn.danger{color:var(--red);border-color:#f0c4bf}
+.btn.sm{padding:5px 9px;font-size:13px}
+.small{font-size:13px;color:var(--mute)}
+.err{color:var(--red);min-height:1.2em;font-size:13px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:14px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.pill{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600}
+.p-active{background:#e3f6ea;color:var(--green)}.p-trial{background:#fff3dc;color:var(--amber)}.p-paused{background:#fde7e4;color:var(--red)}
+.acts{display:flex;flex-wrap:wrap;gap:6px}
+textarea{width:100%;min-height:150px;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}
+.gate{max-width:380px;margin:60px auto}
+@media (max-width:700px){thead{display:none}tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}td{display:block;border:0;padding:4px 0}}
+</style>
+</head>
+<body>
+<header><img src="icon-192.png" alt="" width="34" height="34"><b>Sphere</b><span>Customer accounts</span><span class="sp"></span><button id="out" hidden>Sign out</button></header>
+<main>
+<div class="card gate" id="gate">
+  <h2>Owner sign-in</h2>
+  <p class="small" style="margin-top:0">Use the email and password of the Sphere owner account.</p>
+  <form id="gf"><label>Email or username<input id="gem" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+  <label>Password<input id="gpw" type="password" autocomplete="current-password" required></label>
+  <p class="err" id="gerr"></p><button class="btn pri" style="width:100%">Sign in</button></form>
+</div>
+
+<div id="app" hidden>
+  <div class="card">
+    <h2>Add a customer</h2>
+    <form id="nf">
+      <div class="row">
+        <label>Name<input id="nname" placeholder="Jane Smith" maxlength="80"></label>
+        <label>Email (their sign-in)<input id="nem" type="email" autocapitalize="none" spellcheck="false" required></label>
+        <label>Free trial until <span class="small">(leave empty for a paid account)</span><input id="ntrial" type="date"></label>
+      </div>
+      <p class="err" id="nerr"></p>
+      <button class="btn pri">Create account</button>
+      <span class="small" style="margin-left:8px">A temporary password is made for them. They choose their own the first time they sign in.</span>
+    </form>
+  </div>
+
+  <div class="card" id="welcome" hidden>
+    <h2>Send this to your new customer</h2>
+    <textarea id="wtext" readonly></textarea>
+    <p><button class="btn pri" id="wcopy">Copy message</button> <button class="btn" id="wclose">Done</button></p>
+    <p class="small">The temporary password is only shown now. If it gets lost, use Reset password.</p>
+  </div>
+
+  <div class="card">
+    <h2>Customers <span class="small" id="count"></span></h2>
+    <table><thead><tr><th>Customer</th><th>Status</th><th>Activity</th><th></th></tr></thead><tbody id="list"></tbody></table>
+  </div>
+  <p class="small" id="sup"></p>
+</div>
+</main>
+<script src="config.js"></script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const API=((location.hostname.endsWith('github.io')&&window.SPHERE_API)||location.origin).replace(/\/$/,'');
+const APP=API+'/';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hx=u=>[...new Uint8Array(u)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const unhx=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+async function derive(pw,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhx(salt),iterations:310000},base,512));return hx(bits.slice(0,32))}
+let token=sessionStorage.getItem('sphere-admin')||'';
+async function call(path,body){const r=await fetch(API+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&path!=='login'){signOut('Please sign in again.');throw new Error('Please sign in again.')}if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+function tempPw(){const w='abcdefghjkmnpqrstuvwxyz23456789',a=crypto.getRandomValues(new Uint8Array(12));let s='';for(let i=0;i<12;i++){s+=w[a[i]%w.length];if(i===3||i===7)s+='-'}return s}
+function newCreds(pw){const salt=hx(crypto.getRandomValues(new Uint8Array(16)));return derive(pw,salt).then(auth=>({salt,auth}))}
+function signOut(msg){if(token)fetch(API+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'}).catch(()=>{});token='';sessionStorage.removeItem('sphere-admin');$('#app').hidden=true;$('#out').hidden=true;$('#gate').hidden=false;$('#gerr').textContent=msg||''}
+const fmtD=d=>d?new Date(d+'T12:00').toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'}):'';
+const ago=t=>{if(!t)return'never';const d=Math.floor((Date.now()-t)/864e5);return d<1?'today':d===1?'yesterday':d+' days ago'};
+let rows=[];
+async function load(){const j=await call('admin/customers');rows=j.customers;$('#count').textContent='('+rows.length+')';
+  $('#sup').textContent=j.support?'Paused customers are told to contact: '+j.support:'Tip: add a SUPPORT variable in Cloudflare so paused customers know how to reach you.';
+  $('#list').innerHTML=rows.map((c,i)=>{const st=c.effective,label=st==='trial'?'Trial to '+fmtD(c.trialEnds):st==='paused'&&c.status==='trial'?'Trial ended '+fmtD(c.trialEnds):st[0].toUpperCase()+st.slice(1);
+    return`<tr><td><b>${esc(c.name||c.email)}</b>${c.name?`<div class="small">${esc(c.email)}</div>`:''}</td>
+    <td><span class="pill p-${st}">${esc(label)}</span>${c.mustChange?'<div class="small">Has not signed in yet</div>':''}</td>
+    <td class="small">Signed in ${ago(c.lastSeen)}<br>${c.saved?'Contacts saved '+ago(c.saved):'No contacts saved yet'}</td>
+    <td><div class="acts">${st==='paused'?`<button class="btn sm" data-a="resume" data-i="${i}">Resume</button>`:`<button class="btn sm" data-a="pause" data-i="${i}">Pause</button>`}
+    ${c.status==='trial'||st==='paused'?`<button class="btn sm" data-a="trial" data-i="${i}">Set trial end</button>`:''}
+    ${c.status!=='active'||st==='paused'?`<button class="btn sm" data-a="paid" data-i="${i}">Mark paid</button>`:''}
+    <button class="btn sm" data-a="reset" data-i="${i}">Reset password</button><button class="btn sm danger" data-a="delete" data-i="${i}">Delete</button></div></td></tr>`}).join('')||'<tr><td colspan="4" class="small">No customers yet. Add one above.</td></tr>'}
+function welcome(c,pw,isReset){$('#wtext').value=`Hi ${(c.name||'').split(' ')[0]||'there'},\n\n${isReset?'Your Sphere password has been reset.':'Your Sphere account is ready. Sphere keeps track of your sphere of influence: who to call, notes, pop-bys and key dates.'}\n\n1. On your iPhone, open this link in Safari: ${APP}\n2. Tap the Share button, then "Add to Home Screen".\n3. Sign in with:\n   Email: ${c.email}\n   Temporary password: ${pw}\n4. You'll pick your own password right away. Keep it safe: it locks your contacts, so nobody (not even me) can read them.\n${isReset?'\nYour contacts come back from your phone or computer after you sign in there.\n':''}\nOn a computer, the same link works in any browser.`;$('#welcome').hidden=false;$('#welcome').scrollIntoView({behavior:'smooth'})}
+$('#wcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#wtext').value);$('#wcopy').textContent='Copied'}catch(e){$('#wtext').select()}setTimeout(()=>$('#wcopy').textContent='Copy message',1500)};
+$('#wclose').onclick=()=>{$('#welcome').hidden=true;$('#wtext').value=''};
+$('#list').onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const c=rows[+b.dataset.i],a=b.dataset.a;
+  try{if(a==='pause')await call('admin/status',{email:c.email,status:'paused'});
+    else if(a==='resume'){const live=c.trialEnds&&c.trialEnds>=new Date().toISOString().slice(0,10);await call('admin/status',{email:c.email,status:live?'trial':'active',trialEnds:live?c.trialEnds:''})}
+    else if(a==='paid'){if(!confirm('Mark '+(c.name||c.email)+' as a paid account (no trial end)?'))return;await call('admin/status',{email:c.email,status:'active',trialEnds:''})}
+    else if(a==='trial'){const d=prompt('Trial ends on (YYYY-MM-DD):',c.trialEnds||new Date(Date.now()+14*864e5).toISOString().slice(0,10));if(!d)return;if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return alert('Use the form YYYY-MM-DD.');await call('admin/status',{email:c.email,status:'trial',trialEnds:d})}
+    else if(a==='reset'){if(!confirm('Give '+(c.name||c.email)+' a new temporary password?\n\nTheir contacts stored in the cloud are locked with the old password, so they are cleared. Their phone or computer still has a copy and puts it back after they sign in.'))return;
+      const pw=tempPw();await call('admin/reset',{email:c.email,...await newCreds(pw)});welcome(c,pw,true)}
+    else if(a==='delete'){if(prompt('This deletes '+(c.name||c.email)+'\'s account and stored contacts for good. Type DELETE to confirm.')!=='DELETE')return;await call('admin/delete',{email:c.email})}
+    await load()}catch(x){alert(x.message)}};
+$('#nf').onsubmit=async e=>{e.preventDefault();$('#nerr').textContent='';const c={name:$('#nname').value.trim(),email:$('#nem').value.trim().toLowerCase(),trialEnds:$('#ntrial').value};
+  const btn=e.submitter||$('#nf button');btn.disabled=true;
+  try{const pw=tempPw();await call('admin/create',{...c,...await newCreds(pw)});$('#nf').reset();defTrial();welcome(c,pw,false);await load()}catch(x){$('#nerr').textContent=x.message}finally{btn.disabled=false}};
+$('#gf').onsubmit=async e=>{e.preventDefault();$('#gerr').textContent='';const email=$('#gem').value.trim().toLowerCase(),pw=$('#gpw').value;
+  try{const p=await call('prelogin',{email});const auth=await derive(pw,p.salt);const j=await call('login',{email,auth});
+    if(j.role!=='owner'){token=j.token;signOut('This page is only for the Sphere owner. Customers use the app itself.');return}
+    token=j.token;sessionStorage.setItem('sphere-admin',token);$('#gpw').value='';show()}
+  catch(x){$('#gerr').textContent=x.message==='Failed to fetch'?'Could not reach the Sphere service.':x.message}};
+$('#out').onclick=()=>signOut('Signed out.');
+async function show(){$('#gate').hidden=true;$('#app').hidden=false;$('#out').hidden=false;try{await load()}catch(x){}}
+const defTrial=()=>$('#ntrial').value=new Date(Date.now()+14*864e5).toISOString().slice(0,10);defTrial();
+if(token)call('me').then(j=>j.role==='owner'?show():signOut()).catch(()=>{});
+})();
+</script>
+</body>
+</html>
