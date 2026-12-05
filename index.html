@@ -475,7 +475,7 @@ function openContact(id){
   <p class="meta">${s.hasTouch?'Last touch <b>'+ago(s.since)+'</b>':'<b>No touches logged yet</b>'}${s.due?' <span class="tag">due</span>':''}</p>
   ${c.phone?`<p class="meta">Phone <b>${esc(c.phone)}</b></p>`:''}${c.email?`<p class="meta">Email <b>${esc(c.email)}</b></p>`:''}
   ${c.address?`<p class="meta">Address <b>${esc(c.address)}</b>${c.lat?'':' <span class="tag">not on map yet</span>'}</p>`:''}
-  ${(()=>{const sp=c.spouseId&&S.contacts.find(x=>x.id===c.spouseId);return sp?`<p class="meta">Spouse <a href="#" data-open="${esc(sp.id)}"><b>${esc(name(sp))}</b></a> <span class="chip ${gcls(sp.grade)}" style="height:20px;min-width:26px;font-size:11px">${esc(sp.grade)}</span></p>`:c.spouse?`<p class="meta">Spouse <b>${esc(c.spouse)}</b> <button class="btn sm ghost" data-mkspouse="${esc(c.id)}">Make ${esc(c.spouse)} a contact</button></p>`:''})()}
+  ${(()=>{const sp=c.spouseId&&S.contacts.find(x=>x.id===c.spouseId);return sp?`<p class="meta">Spouse <a href="#" data-open="${esc(sp.id)}"><b>${esc(name(sp))}</b></a> <span class="chip ${gcls(sp.grade)}" style="height:20px;min-width:26px;font-size:11px">${esc(sp.grade)}</span> <button class="btn sm ghost" data-unlink="${esc(c.id)}">Unlink</button></p>`:c.spouse?`<p class="meta">Spouse <b>${esc(c.spouse)}</b> <button class="btn sm ghost" data-mkspouse="${esc(c.id)}">Make ${esc(c.spouse)} a contact</button></p>`:''})()}
   ${(c.groups||[]).length?`<p class="meta">Groups <b>${esc((c.groups||[]).map(id=>(S.groups.find(g=>g.id===id)||{}).name).filter(Boolean).join(', '))}</b></p>`:''}
   ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div>${calBtn(e,true)}</div>`).join('')}</div>`:''}
   ${c.source?`<p class="meta">Referred by / source <b>${esc(c.source)}</b></p>`:''}${c.tags?`<p class="meta">Tags <b>${esc(c.tags)}</b></p>`:''}
@@ -501,6 +501,12 @@ pane.addEventListener('click',e=>{
   else if(b.dataset.fdone){const f=(S.follow||[]).find(x=>x.id===b.dataset.fdone);if(f){S.follow=S.follow.filter(x=>x!==f);logTouch(cid,f.type==='meeting'?'meeting':f.type,f.memo);openContact(cid)}}
   else if(b.dataset.del){const id=b.dataset.del,old=S.touches.find(x=>x.id===id);S.touches=S.touches.filter(x=>x.id!==id);save();render();openContact(cid);toast('Entry deleted',()=>{S.touches.push(old);save();render();openContact(cid)})}
   else if(b.dataset.edit)editContact(b.dataset.edit);
+  else if(b.dataset.unlink){const c=S.contacts.find(x=>x.id===b.dataset.unlink),sp=c&&S.contacts.find(x=>x.id===c.spouseId);if(!sp)return;
+    ask('Unlink '+name(c)+' and '+name(sp)+'? They become two separate contacts. Each keeps their own history, kids and home purchase date. The spouse name, spouse birthday and wedding anniversary are cleared on both.','Unlink',()=>{
+      const keep=[c,sp].map(o=>({o,v:{spouseId:o.spouseId,spouse:o.spouse,spouseBday:o.spouseBday,wedding:o.wedding}}));
+      for(const o of [c,sp]){delete o.spouseId;o.spouse='';o.spouseBday='';o.wedding='';o.unlinked=1}
+      save();render();setTimeout(()=>openContact(c.id),40);
+      toast(name(c)+' and '+name(sp)+' unlinked',()=>{for(const {o,v} of keep){Object.assign(o,v);delete o.unlinked}save();render();openContact(c.id)})})}
   else if(b.dataset.mkspouse){const c=S.contacts.find(x=>x.id===b.dataset.mkspouse);const p=c.spouse.trim().split(/\s+/);const sp={id:uid(),created:TODAY(),first:p[0],last:p.length>1?p.slice(1).join(' '):c.last,grade:c.grade,address:c.address,lat:c.lat,lng:c.lng,birthday:c.spouseBday||'',wedding:c.wedding||'',anniv:c.anniv||'',spouse:c.first,spouseId:c.id,groups:[...(c.groups||[])],kids:(c.kids||[]).map(k=>({...k}))};
     S.contacts.push(sp);c.spouseId=sp.id;save();render();toast(name(sp)+' added and linked');openContact(c.id)}
   else if(b.dataset.mapto){closeSheet();show('map');const c=S.contacts.find(x=>x.id===b.dataset.mapto);setTimeout(()=>{map&&map.setView([c.lat,c.lng],16);MK[c.id]&&MK[c.id].openPopup()},250)}
@@ -551,7 +557,7 @@ function datesOf(c){const nm=name(c),out=[];
   (c.kids||[]).forEach((k,i)=>{if(k.birthday)out.push({c,kind:'kid',key:'kid'+i,d:k.birthday,what:(k.name||'Child')+'’s birthday',title:'Birthday: '+(k.name||'Child')+' ('+nm+'’s child)'})});
   for(const e of out){const t=pd(TODAY());let n=pd(t.getFullYear()+e.d.slice(4));if(isNaN(n))continue;if(n<t)n=pd((t.getFullYear()+1)+e.d.slice(4));e.next=n;e.n=Math.round((n-t)/864e5);const y=+e.d.slice(0,4);e.yrs=y>1900?n.getFullYear()-y:null}
   return out.filter(e=>e.next)}
-const allDates=()=>{const ids=new Set(S.contacts.map(c=>c.id));return S.contacts.flatMap(datesOf).filter(e=>{const sp=e.c.spouseId;if(!sp||!ids.has(sp))return true;if(e.key==='sbday')return false;if(e.kind==='kid'||e.kind==='wed'||e.kind==='home')return e.c.id<sp;return true})};
+const allDates=()=>{const ids=new Set(S.contacts.map(c=>c.id));return S.contacts.flatMap(datesOf).filter(e=>{const sp=e.c.spouseId;if(!sp||!ids.has(sp))return true;if(e.key==='sbday')return false;if(e.kind==='wed'||e.kind==='home'){const o=S.contacts.find(x=>x.id===sp);return e.c.id<sp||!o[e.kind==='wed'?'wedding':'anniv']}if(e.kind==='kid')return e.c.id<sp;return true})};
 const upcoming=n=>allDates().filter(e=>e.n<=n).sort((a,b)=>a.n-b.n);
 function whenTxt(e){const y=e.yrs;const age=y==null?'':e.kind==='bday'||e.kind==='kid'?'turns '+y:e.kind==='wed'?y+' years married':y+(y===1?' year':' years')+' in the home';
   const d=e.next.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
@@ -602,7 +608,7 @@ function linkSpouse(x,oldSp){if(oldSp&&oldSp!==x.spouseId){const o=S.contacts.fi
   if(x.spouseId){const sp=S.contacts.find(c=>c.id===x.spouseId);if(!sp){delete x.spouseId;return}
     if(sp.spouseId&&sp.spouseId!==x.id){const o=S.contacts.find(c=>c.id===sp.spouseId);if(o)delete o.spouseId}
     sp.spouseId=x.id;if(!sp.spouse)sp.spouse=x.first;if(!x.spouse||x.spouse===x.spouseOld)x.spouse=sp.first;
-    for(const k of ['wedding','anniv'])if(x[k]&&!sp[k])sp[k]=x[k];if(!sp.spouseBday&&x.birthday)sp.spouseBday=x.birthday;if(!x.spouseBday&&sp.birthday)x.spouseBday=sp.birthday}}
+    for(const k of ['wedding','anniv']){if(x[k])sp[k]=x[k];else if(sp[k])x[k]=sp[k]}if(!sp.spouseBday&&x.birthday)sp.spouseBday=x.birthday;if(!x.spouseBday&&sp.birthday)x.spouseBday=sp.birthday}}
 function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).includes(id)).length;
   openSheet(`<div class="hd"><h3>${pick?'Add '+SELS.size+' to a group':'Groups'}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
   <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="gname" placeholder="New group, e.g. Past clients, Sphere, Vendors"><button class="btn pri" id="gadd">Create</button></div>
