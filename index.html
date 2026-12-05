@@ -293,7 +293,7 @@ const TT={note:'Note',call:'Call',popby:'Pop-by',iov:'Item of value',meeting:'Me
 const DEF={contacts:[],touches:[],iov:[],goals:{note:10,call:10,popby:5},cadence:{'A+':30,'A':60,'B':90,'C':120,'D':0},dueOnly:false,groups:[],mapGrades:['A+','A','B','C'],mapGroup:'',mapSort:'dist',follow:[],snooze:{}};
 let S=load();
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.contacts)return Object.assign(structuredClone(DEF),j)}catch(e){}return structuredClone(DEF)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}try{window.SYNC&&SYNC.dirty()}catch(e){}}
+function save(){if(window.SYNC&&SYNC.sealed()){SYNC.saveLocal();try{localStorage.removeItem(KEY)}catch(e){}}else{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full.')}}try{window.SYNC&&SYNC.dirty()}catch(e){}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -793,7 +793,24 @@ const SYNC=window.SYNC=(()=>{
   async function derive(pw,salt){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);
     const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:unhx(salt),iterations:310000},base,512));
     return{auth:hx(bits.slice(0,32)),raw:hx(bits.slice(32))}}
-  const getKey=async()=>key||(key=await crypto.subtle.importKey('raw',unhx(A.raw),'AES-GCM',false,['encrypt','decrypt']));
+  /* The key that locks the contacts is kept on this device only as a non-extractable browser key in IndexedDB (scripts can
+     use it but can't read it out), never as text in localStorage. The contacts on this device are kept locked with it too.
+     Signing out, or the 24-hour lock, deletes the key and the contacts from this device; they come back from the account. */
+  const EK=KEY+'-enc',ED=KEY+'-enc-dirty';
+  const idb=(mode,fn)=>new Promise((ok,no)=>{let rq;try{rq=indexedDB.open('sphere-keys',1)}catch(e){return no(e)}rq.onupgradeneeded=()=>rq.result.createObjectStore('k');rq.onerror=()=>no(rq.error);
+    rq.onsuccess=()=>{const db=rq.result,tx=db.transaction('k',mode),r=fn(tx.objectStore('k'));tx.oncomplete=()=>{db.close();ok(r&&r.result)};tx.onerror=()=>{db.close();no(tx.error)}}});
+  async function setKey(raw){key=await crypto.subtle.importKey('raw',typeof raw==='string'?unhx(raw):raw,'AES-GCM',false,['encrypt','decrypt']);try{await idb('readwrite',st=>st.put(key,'vault'))}catch(e){}}
+  const getKey=async()=>{if(key)return key;if(A&&A.raw){await setKey(A.raw);delete A.raw;keep();return key}
+    try{key=await idb('readonly',st=>st.get('vault'))||null}catch(e){}if(!key)throw new Error('nokey');return key};
+  let lw=Promise.resolve();
+  const saveLocal=()=>{const snap=JSON.stringify(S);lw=lw.then(async()=>{if(!A)return;const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getKey(),new TextEncoder().encode(snap));localStorage.setItem(EK,b64(iv)+'.'+b64(ct))}).catch(()=>{});return lw};
+  // Contacts left as plain text by older versions are locked and the plain copies removed.
+  async function sealLocal(){await saveLocal();try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-before-sync')}catch(e){}}
+  async function loadLocal(){const t=localStorage.getItem(EK);if(!t)return false;try{S=Object.assign(structuredClone(DEF),await open(t));return true}catch(e){return false}}
+  async function wipeLocal(){const dirty=!!(A&&A.dirty);key=null;try{await idb('readwrite',st=>st.delete('vault'))}catch(e){}
+    try{localStorage.removeItem(KEY);localStorage.removeItem(KEY+'-before-sync');if(dirty)localStorage.setItem(ED,'1');else{localStorage.removeItem(EK);localStorage.removeItem(ED)}}catch(e){}
+    S=structuredClone(DEF);try{render()}catch(e){}}
   async function seal(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getKey(),new TextEncoder().encode(JSON.stringify(obj)));return b64(iv)+'.'+b64(ct)}
   async function open(str){const [iv,ct]=str.split('.');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getKey(),unb64(ct));return JSON.parse(new TextDecoder().decode(pt))}
   async function call(path,opt={}){const r=await fetch(api()+'/api/'+path,{...opt,headers:{'Content-Type':'application/json',...(A&&A.token?{Authorization:'Bearer '+A.token}:{})}});const j=await r.json().catch(()=>({}));if(r.status===401&&A&&path!=='login'){signedOut('Please sign in again.')}return{r,j}}
@@ -811,12 +828,13 @@ const SYNC=window.SYNC=(()=>{
       try{const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email:A.email})});const d=await derive(pw,pj.salt);
         const {r,j}=await call('email',{method:'POST',body:JSON.stringify({newEmail:ne,auth:d.auth})});if(!r.ok)throw new Error(j.error||'Could not change it');
         A.email=j.email;A.isEmail=true;keep();closeSheet();render();toast('Done. Sign in with '+j.email+' from now on.')}catch(x){$('#ceerr').textContent=x.message}}}
-  function signedOut(msg){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}showGate(msg)}
+  function signedOut(msg){wipeLocal();A=null;try{localStorage.removeItem(AK)}catch(e){}showGate(msg)}
   // Ask for the password again after this long without opening the app (0 = never).
   const LOCK_MS=24*36e5;
   const touch=()=>{if(A){A.seen=Date.now();keep()}};
   async function lockIfIdle(){if(!A||!LOCK_MS||Date.now()-(A.seen||0)<LOCK_MS)return false;
-    if(A.dirty){await push();if(A&&A.dirty)return false}
+    // Changes not saved to the account yet stay on this device, locked, and come back after signing in.
+    if(A.dirty){try{await push()}catch(e){}if(!A)return true}
     const em=A.email;call('logout',{method:'POST',body:'{}'}).catch(()=>{});signedOut('For your security, sign in again.');$('#gem').value=em;return true}
   function setStatus(t){A&&(A.status=t);const el=$('#syncStat');if(el)el.textContent=t}
   async function push(){if(!A||busy){pending=true;return}if(A.paused&&A.plan==='paused'){setStatus('Your changes stay on this device until the account is resumed.');call('me').then(({r,j})=>{if(r.ok){plan(j);if(A.plan!=='paused')schedule()}}).catch(()=>{});return}busy=true;pending=false;
@@ -830,14 +848,16 @@ const SYNC=window.SYNC=(()=>{
     try{const {r,j}=await call('vault');if(!r.ok)return;if(j.status&&j.status!==A.plan){A.plan=j.status;if(j.status!=='paused')A.paused=0;keep()}
       if(!j.data){if(S.contacts.length||S.touches.length){A.ver=0;keep();await push()}return}
       if(j.ver===A.ver&&!force)return;
-      const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+      const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);saveLocal();
       A.ver=j.ver;A.synced=Date.now();keep();setStatus('Up to date');render()}
     catch(e){setStatus('Could not reach your account just now.')}}
   function schedule(){clearTimeout(timer);timer=setTimeout(push,1500)}
-  async function afterLogin(email,token,raw,isNew,info){accounts=true;A={email,token,raw,ver:0,seen:Date.now()};key=null;plan(info);keep();
-    if(!isNew){const {j}=await call('vault');if(j.data){if(S.contacts.length){try{localStorage.setItem(KEY+'-before-sync',JSON.stringify(S))}catch(e){}}
-        const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}A.ver=j.ver;keep();hideGate();render();toast('Signed in. Your contacts are loaded.');return}}
-    hideGate();render();if(S.contacts.length){await push();toast('Signed in. Your '+S.contacts.length+' contacts are now saved to your account.')}else toast('Signed in.')}
+  async function afterLogin(email,token,raw,isNew,info){accounts=true;A={email,token,ver:0,seen:Date.now()};await setKey(raw);plan(info);keep();
+    // Changes that were waiting on this device when it was signed out come back if they open with this password.
+    const waiting=localStorage.getItem(ED)==='1'&&await loadLocal();try{localStorage.removeItem(ED)}catch(e){}
+    if(!isNew&&!waiting){const {j}=await call('vault');if(j.data){const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);await sealLocal();A.ver=j.ver;keep();hideGate();render();toast('Signed in. Your contacts are loaded.');return}}
+    if(waiting){const {j}=await call('vault');A.ver=j.ver||0;A.dirty=1;keep()}
+    await sealLocal();hideGate();render();if(S.contacts.length){await push();toast('Signed in. Your '+S.contacts.length+' contacts are now saved to your account.')}else toast('Signed in.')}
   let mode='in',resetOn=false,resetTok='';
   const BT={in:'Sign in',up:'Create account',set:'Save my password',forgot:'Email me a reset link',reset:'Save new password'};
   function setMode(m){mode=m;$('#gt').textContent=m==='in'?'Sign in':m==='set'?'Choose your own password':m==='forgot'?'Reset your password':m==='reset'?'Choose a new password':accounts?'Create your account':'Create the owner account';$('#gbtn').textContent=BT[m];
@@ -879,7 +899,21 @@ const SYNC=window.SYNC=(()=>{
           const {r,j}=await call('signup',{method:'POST',body:JSON.stringify({email,salt,auth:d.auth,invite:$('#ginv').value})});if(!r.ok)throw new Error(j.error||'Could not create the account');await afterLogin(j.email,j.token,d.raw,true,j)}}
       catch(x){$('#gerr').textContent=x.message==='Failed to fetch'?'Could not reach your Sphere account service. Check your internet.':x.message}
       finally{$('#gbtn').disabled=false;$('#gbtn').textContent=BT[mode]}}}
+  /* Sphere used to run at frankungerrealtor.github.io, an address every GitHub Pages site in that account shares, so they
+     could read each other's storage. Copies there save any waiting changes, clear this address and move to the app's own. */
+  async function leaveGithub(){if(!/github\.io$/.test(location.hostname)||!window.SPHERE_API)return false;
+    if(!A&&S.contacts.length)return false;// contacts not in an account yet: sign in first so they're saved, then move
+    if(A&&A.dirty){try{await push()}catch(e){}if(A&&A.dirty){toast('Sphere is moving to its own address. Connect to the internet so your latest changes can be saved first.');return false}}
+    if(A)try{await call('logout',{method:'POST',body:'{}'})}catch(e){}
+    try{await idb('readwrite',st=>st.delete('vault'))}catch(e){}
+    try{for(const k of Object.keys(localStorage))if(/^sphere/.test(k))localStorage.removeItem(k)}catch(e){}
+    try{for(const k of await caches.keys())await caches.delete(k);const rs=await navigator.serviceWorker.getRegistrations();for(const r of rs)await r.unregister()}catch(e){}
+    location.replace(api()+'/');return true}
   async function boot(){wire();if(!api())return;
+    if(A){let ok=true;try{await getKey()}catch(e){ok=false}
+      if(!ok){signedOut('For your security, sign in again.');A=null}
+      else if(await loadLocal())render();else if(localStorage.getItem(KEY))try{await sealLocal()}catch(e){}}
+    if(await leaveGithub())return;
     const hm=/^#reset=([0-9a-f]{64})$/.exec(location.hash);if(hm){resetTok=hm[1];if(A){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}}}
     if(location.hash==='#paid'){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>toast('Thanks! Your card payment is being recorded. It can take a minute to show.'),800)}
     try{const {r,j}=await call('ping');if(r.ok){accounts=!!j.accounts;signupOpen=j.signup!==false;resetOn=!!j.reset;supportTxt=j.support||''}}catch(e){}
@@ -894,14 +928,14 @@ const SYNC=window.SYNC=(()=>{
     return`<p style="margin-top:0">Signed in as <b>${esc(A.email)}</b>. Changes save to your account and show up on your other devices.</p>${A.isEmail===false?`<p class="small" style="font-weight:600">You sign in with a username. Switch to your email address so Forgot password can email you a reset link.</p><div class="btns"><button class="btn pri" data-act="chemail">Use my email to sign in</button></div>`:''}${planLine()}${payLine()}${A.role==='owner'?`<p><a class="btn" href="${esc(api())}/admin" target="_blank" rel="noopener">Manage customer accounts</a></p>`:''}<p class="small" id="syncStat">${esc(A.status||(A.synced?'Last synced '+new Date(A.synced).toLocaleString():'Not synced yet'))}</p>
       <div class="btns"><button class="btn" data-act="syncnow">Sync now</button><button class="btn" data-act="chpw">Change password</button><button class="btn ghost" data-act="signout">Sign out</button></div>
       <p class="small">Your contacts are locked with your password before they leave this device, so nobody else can read them. If you forget your password, Forgot password lets you pick a new one and this device puts your contacts back. Keep a backup now and then.</p>`}
-  async function signout(){try{await call('logout',{method:'POST',body:'{}'})}catch(e){}A=null;key=null;try{localStorage.removeItem(AK);localStorage.removeItem('sphere-local-only')}catch(e){}render();showGate('Signed out. Your contacts stay saved in your account.')}
+  async function signout(){if(A&&A.dirty){try{await push()}catch(e){}}try{await call('logout',{method:'POST',body:'{}'})}catch(e){}await wipeLocal();A=null;try{localStorage.removeItem(AK);localStorage.removeItem('sphere-local-only')}catch(e){}render();showGate('Signed out. Your contacts were removed from this device and stay saved in your account.')}
   async function changePw(){openSheet(`<div class="hd"><h3>Change password</h3><button class="x" data-act="close" aria-label="Close">×</button></div><form id="cpf"><label class="f">Current password<input type="password" id="cp0" autocomplete="current-password"></label><label class="f">New password<input type="password" id="cp1" autocomplete="new-password" minlength="8"></label><label class="f">New password again<input type="password" id="cp2" autocomplete="new-password"></label><p class="small" id="cperr" style="color:#d23b2a"></p><button class="btn pri" type="submit">Change password</button></form>`);
     $('#cpf').onsubmit=async e=>{e.preventDefault();const p0=$('#cp0').value,p1=$('#cp1').value;if(p1.length<8){$('#cperr').textContent='Use at least 8 characters.';return}if(p1!==$('#cp2').value){$('#cperr').textContent='The new passwords do not match.';return}
       try{const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email:A.email})});const old=await derive(p0,pj.salt);const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const nd=await derive(p1,salt);
         const iv=crypto.getRandomValues(new Uint8Array(12));const k2=await crypto.subtle.importKey('raw',unhx(nd.raw),'AES-GCM',false,['encrypt']);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k2,new TextEncoder().encode(JSON.stringify(S)));
         const {r,j}=await call('password',{method:'POST',body:JSON.stringify({oldAuth:old.auth,salt,auth:nd.auth,data:b64(iv)+'.'+b64(ct)})});if(!r.ok)throw new Error(j.error||'Could not change it');
-        A.token=j.token;A.raw=nd.raw;A.ver=j.ver;key=null;keep();closeSheet();toast('Password changed. Sign in with the new one on your other devices.')}catch(x){$('#cperr').textContent=x.message}}}
-  return{boot,card,pay,changeEmail,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
+        A.token=j.token;A.ver=j.ver;await setKey(nd.raw);keep();await saveLocal();closeSheet();toast('Password changed. Sign in with the new one on your other devices.')}catch(x){$('#cperr').textContent=x.message}}}
+  return{boot,card,pay,changeEmail,sealed:()=>!!(A&&api()),saveLocal,dirty(){if(A){A.dirty=1;keep();schedule()}},push,pull,signout,changePw,showGate,get on(){return!!A}};
 })();
 /* ---------- confirm ---------- */
 function ask2(msg,yes,fn,who){ask(msg,yes,()=>setTimeout(()=>ask('Second check: '+(who||'this contact')+' and all their history will be gone for good. Delete now?','Yes, delete for good',fn),30))}
