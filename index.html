@@ -747,6 +747,12 @@ const SYNC=window.SYNC=(()=>{
   const plan=j=>{if(!A||!j)return;for(const k of['role','plan','trialEnds','support','name'])if(j[k]!==undefined)A[k]=j[k];if(j.status)A.plan=j.status;if(A.plan!=='paused')A.paused=0;keep()};
   const planLine=()=>!A?'':A.plan==='paused'?`<p class="small" style="color:#d23b2a;font-weight:600">This account is paused, so changes are not being saved to your account.${A.support?' Contact '+esc(A.support)+'.':''}</p>`:A.plan==='trial'&&A.trialEnds?`<p class="small">Free trial until <b>${esc(new Date(A.trialEnds+'T12:00').toLocaleDateString([], {month:'long',day:'numeric',year:'numeric'}))}</b>.${A.support?' To keep going after that, contact '+esc(A.support)+'.':''}</p>`:'';
   function signedOut(msg){A=null;key=null;try{localStorage.removeItem(AK)}catch(e){}showGate(msg)}
+  // Ask for the password again after this long without opening the app (0 = never).
+  const LOCK_MS=24*36e5;
+  const touch=()=>{if(A){A.seen=Date.now();keep()}};
+  async function lockIfIdle(){if(!A||!LOCK_MS||Date.now()-(A.seen||0)<LOCK_MS)return false;
+    if(A.dirty){await push();if(A&&A.dirty)return false}
+    const em=A.email;call('logout',{method:'POST',body:'{}'}).catch(()=>{});signedOut('For your security, sign in again.');$('#gem').value=em;return true}
   function setStatus(t){A&&(A.status=t);const el=$('#syncStat');if(el)el.textContent=t}
   async function push(){if(!A||busy){pending=true;return}if(A.paused&&A.plan==='paused'){setStatus('Your changes stay on this device until the account is resumed.');call('me').then(({r,j})=>{if(r.ok){plan(j);if(A.plan!=='paused')schedule()}}).catch(()=>{});return}busy=true;pending=false;
     try{setStatus('Saving…');const data=await seal(S);const {r,j}=await call('vault',{method:'PUT',body:JSON.stringify({base:A.ver||0,data})});
@@ -763,7 +769,7 @@ const SYNC=window.SYNC=(()=>{
       A.ver=j.ver;A.synced=Date.now();keep();setStatus('Up to date');render()}
     catch(e){setStatus('Could not reach your account just now.')}}
   function schedule(){clearTimeout(timer);timer=setTimeout(push,1500)}
-  async function afterLogin(email,token,raw,isNew,info){A={email,token,raw,ver:0};key=null;plan(info);keep();
+  async function afterLogin(email,token,raw,isNew,info){A={email,token,raw,ver:0,seen:Date.now()};key=null;plan(info);keep();
     if(!isNew){const {j}=await call('vault');if(j.data){if(S.contacts.length){try{localStorage.setItem(KEY+'-before-sync',JSON.stringify(S))}catch(e){}}
         const remote=await open(j.data);S=Object.assign(structuredClone(DEF),remote);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}A.ver=j.ver;keep();hideGate();render();toast('Signed in. Your contacts are loaded.');return}}
     hideGate();render();if(S.contacts.length){await push();toast('Signed in. Your '+S.contacts.length+' contacts are now saved to your account.')}else toast('Signed in.')}
@@ -799,8 +805,9 @@ const SYNC=window.SYNC=(()=>{
       finally{$('#gbtn').disabled=false;$('#gbtn').textContent=BT[mode]}}}
   async function boot(){wire();if(!api())return;
     try{const {r,j}=await call('ping');if(r.ok){accounts=!!j.accounts;signupOpen=j.signup!==false}}catch(e){}
-    if(A){call('me').then(({r,j})=>{if(r.ok){plan(j);const c=$('#syncCard');if(c)c.innerHTML=card()}}).catch(()=>{});pull(true)}else showGate()
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&A){pending?push():pull()}});
+    if(A&&await lockIfIdle())A=null;else if(A)touch();
+    if(A){call('me').then(({r,j})=>{if(r.ok){plan(j);const c=$('#syncCard');if(c)c.innerHTML=card()}}).catch(()=>{});pull(true)}else if($('#gate').hidden)showGate()
+    document.addEventListener('visibilitychange',async()=>{if(!A)return;if(document.visibilityState!=='visible'){touch();return}if(await lockIfIdle())return;touch();pending?push():pull()});
     window.addEventListener('focus',()=>{if(A&&!pending)pull()});}
   function card(){if(!api())return`<p style="margin-top:0">Sign-in and syncing between your phone and computer are not switched on yet for this copy of Sphere.</p>`;
     if(!A)return`<p style="margin-top:0">You are using Sphere on this device only. Sign in to keep your contacts in sync on all your devices.</p><button class="btn pri" data-act="signin">Sign in or create account</button>`;
