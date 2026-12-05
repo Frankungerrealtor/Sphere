@@ -58,3 +58,7 @@ Like the deal manager: each copy is its own Worker with its own accounts and sto
 
 After a change to Sphere is merged, open that Worker's **Deployments** and click **Retry build** to update the copy.
 App files that copies include are listed in `deploy/files.json`. Add any new app file there.
+
+## Shared admin console
+
+Frank's Deal Manager has one owner page for both products at `https://deals.<subdomain>.workers.dev/admin`. Its Sphere tab reaches this Worker through a Cloudflare service binding to the `Admin` entrypoint in `cloud/worker.js` (binding `SPHERE` on the `deals` Worker, added by its build). Only Workers on the same Cloudflare account can use a service binding, so there is no secret to set. It runs the same `admin/*` actions as `/admin.html`, as the owner. `/admin.html` here keeps working too.
