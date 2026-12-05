@@ -1,7 +1,7 @@
 # Sphere service: setup and selling
 
 One Cloudflare Worker (`cloud/worker.js`, `wrangler.jsonc`) serves the app and the sign-in service, with one SQLite Durable Object for storage.
-Everyone signs in with an email and password. Contacts are encrypted in the browser with a key made from the password, so the server only ever holds ciphertext. A forgotten password can't recover cloud data; the customer's own devices put their copy back after a reset.
+Everyone signs in with an email and password. Contacts are encrypted in the browser with a key made from the password, so the server only ever holds ciphertext. A password reset (Forgot password or the owner's Reset password) clears the cloud copy, and the person's own phone or computer puts its copy back when they sign in.
 
 - App: `https://sphere.<subdomain>.workers.dev/`
 - Customer accounts (owner only): `https://sphere.<subdomain>.workers.dev/admin`
@@ -22,7 +22,24 @@ Everyone signs in with an email and password. Contacts are encrypted in the brow
 | `INVITE_CODE` | Secret | Optional. Lets people with the code sign themselves up. |
 | `TRIAL_DAYS` | Text | Optional. Trial length for self sign-ups. Default 14. |
 | `SALT_SECRET` | Secret | Optional. Any long random text; hardens answers for unknown emails. |
+| `STRIPE_SECRET_KEY` | Secret | Optional. Turns on "Pay by card" for customers. Stripe › Developers › API keys › Secret key. |
+| `STRIPE_PRICE_ID` | Secret | The monthly price customers pay (Stripe › Product catalog › your product › the price's ID, starts with `price_`). |
+| `STRIPE_WEBHOOK_SECRET` | Secret | Signing secret of the webhook below (starts with `whsec_`). |
+| `RESEND_API_KEY` | Secret | Optional. Turns on the "Forgot password" email. From resend.com › API Keys. |
+| `MAIL_FROM` | Secret | The address reset emails come from, on a domain verified in Resend (for example `sphere@yourdomain.com`). |
 | `ALLOWED_ORIGINS` | Text | Other web addresses allowed to call the service (the GitHub Pages copy). Set in `wrangler.jsonc`. |
+
+## Card payments (Stripe)
+
+1. In Stripe, create a product "Sphere" with a monthly price. Copy the price ID.
+2. Stripe › Developers › Webhooks › Add endpoint: URL `https://sphere.<subdomain>.workers.dev/stripe/webhook`, events `checkout.session.completed`, `invoice.paid` and `customer.subscription.deleted`. Copy its signing secret.
+3. Add the three `STRIPE_` secrets above to the Worker.
+
+Customers then see **Pay by card** under More › Account. A paid card marks them Active with a paid-through date, every month, with no Mark paid needed. If card payments stop, the account keeps working until 7 days after the paid-through date, then pauses. **Mark paid** is still how you record e-Transfers, and it also clears an overdue card.
+
+## Sign-ins are email addresses
+
+New accounts must use an email address. Older accounts that signed up with a username can still sign in, and More › Account offers **Use my email to sign in** so Forgot password can reach them. Contacts and password stay the same.
 
 ## Frank's main service (already deployed)
 

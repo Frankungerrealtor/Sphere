@@ -98,9 +98,10 @@ const ago=t=>{if(!t)return'never';const d=Math.floor((Date.now()-t)/864e5);retur
 let rows=[];
 async function load(){const j=await call('admin/customers');rows=j.customers;$('#count').textContent='('+rows.length+')';
   $('#sup').textContent=j.support?'Paused customers are told to contact: '+j.support:'Tip: add a SUPPORT variable in Cloudflare so paused customers know how to reach you.';
+  $('#sup').textContent+=j.cardOn?' Card payments are on: customers who pay by card are marked paid automatically. Use Mark paid for e-Transfers.':' Card payments are off until the Stripe keys are added in Cloudflare (see SETUP.md).';
   $('#list').innerHTML=rows.map((c,i)=>{const st=c.effective,label=st==='trial'?'Trial to '+fmtD(c.trialEnds):st==='paused'&&c.status==='trial'?'Trial ended '+fmtD(c.trialEnds):st[0].toUpperCase()+st.slice(1);
     return`<tr><td><b>${esc(c.name||c.email)}</b>${c.name?`<div class="small">${esc(c.email)}</div>`:''}</td>
-    <td><span class="pill p-${st}">${esc(label)}</span>${c.mustChange?'<div class="small">Has not signed in yet</div>':''}</td>
+    <td><span class="pill p-${st}">${esc(label)}</span>${c.card?`<div class="small">Pays by card${c.paidThrough?', paid to '+esc(fmtD(c.paidThrough)):''}</div>`:c.hasCard&&c.paidThrough?`<div class="small">Card stopped, paid to ${esc(fmtD(c.paidThrough))}</div>`:''}${c.lastPay?`<div class="small">Last card payment ${esc(c.lastPay)}</div>`:''}${c.mustChange?'<div class="small">Has not signed in yet</div>':''}</td>
     <td class="small">Signed in ${ago(c.lastSeen)}<br>${c.saved?'Contacts saved '+ago(c.saved):'No contacts saved yet'}</td>
     <td><div class="acts">${st==='paused'?`<button class="btn sm" data-a="resume" data-i="${i}">Resume</button>`:`<button class="btn sm" data-a="pause" data-i="${i}">Pause</button>`}
     ${c.status==='trial'||st==='paused'?`<button class="btn sm" data-a="trial" data-i="${i}">Set trial end</button>`:''}
