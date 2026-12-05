@@ -388,7 +388,7 @@ function openContact(id){
   ${c.address?`<p class="meta">Address <b>${esc(c.address)}</b>${c.lat?'':' <span class="tag">not on map yet</span>'}</p>`:''}
   ${(()=>{const sp=c.spouseId&&S.contacts.find(x=>x.id===c.spouseId);return sp?`<p class="meta">Spouse <a href="#" data-open="${esc(sp.id)}"><b>${esc(name(sp))}</b></a> <span class="chip ${gcls(sp.grade)}" style="height:20px;min-width:26px;font-size:11px">${esc(sp.grade)}</span></p>`:c.spouse?`<p class="meta">Spouse <b>${esc(c.spouse)}</b> <button class="btn sm ghost" data-mkspouse="${esc(c.id)}">Make ${esc(c.spouse)} a contact</button></p>`:''})()}
   ${(c.groups||[]).length?`<p class="meta">Groups <b>${esc((c.groups||[]).map(id=>(S.groups.find(g=>g.id===id)||{}).name).filter(Boolean).join(', '))}</b></p>`:''}
-  ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div><a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener">Add to Google Calendar</a></div>`).join('')}</div>`:''}
+  ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div>${calBtn(e,true)}</div>`).join('')}</div>`:''}
   ${c.source?`<p class="meta">Referred by / source <b>${esc(c.source)}</b></p>`:''}${c.tags?`<p class="meta">Tags <b>${esc(c.tags)}</b></p>`:''}
   ${c.notes?`<p class="meta" style="white-space:pre-wrap">${esc(c.notes)}</p>`:''}
   <h2>Log a touch</h2>
@@ -481,6 +481,7 @@ function renderDates(){
   $('#v-dates').innerHTML=`
   <div class="card"><h2 style="margin-top:2px">Google Calendar and email reminders</h2>
   <p style="margin:0 0 10px">${all.length} key date${all.length===1?'':'s'} in your sphere. <b>${fresh.length}</b> ${fresh.length===1?'is':'are'} not in Google Calendar yet.</p>
+  ${gConnected()?`<p class="small" style="margin:0 0 8px">Connected to <b>${esc(S.gcal.calName||'Google Calendar')}</b>. + Cal adds in one tap, with an email 7 days before.</p><div class="btns" style="margin-bottom:8px"><button class="btn pri" data-act="gaddall" ${fresh.length?'':'disabled'}>Add all ${fresh.length} new to calendar</button></div>`:`<p class="small" style="margin:0 0 8px">Tip: connect Google Calendar under More and + Cal will add dates in one tap.</p>`}
   <div class="btns"><button class="btn acc" data-act="icsnew" ${fresh.length?'':'disabled'}>Calendar file: ${fresh.length} new</button><button class="btn" data-act="icsall" ${all.length?'':'disabled'}>Calendar file: all ${all.length}</button></div>
   <details style="margin-top:10px"><summary class="small">How to load it into ${esc(cal)}</summary><ol style="font-size:15px;padding-left:20px">
   <li>Save the file to iCloud Drive (or AirDrop it to your Mac).</li>
@@ -490,7 +491,7 @@ function renderDates(){
   <p class="small">Re-importing the same date updates it rather than doubling it. For one date at a time, use Add to Google Calendar on a contact or below.</p></details></div>
   <div class="filters">${['All','bday','kid','wed','home'].map(k=>`<button class="${DF===k?'on':''}" data-df="${k}">${k==='All'?'All':KIND[k]}</button>`).join('')}</div>
   <div class="filters" style="padding-top:2px">${[[30,'Next 30 days'],[90,'Next 90 days'],[366,'Whole year']].map(([n,l])=>`<button class="${DR===n?'on':''}" data-dr="${n}">${l}</button>`).join('')}</div>
-  ${L.length?`<div class="card">${L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}${sent.has(sentKey(e))?' <span class="tag ok">in calendar</span>':''}`,`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" aria-label="Add to Google Calendar">+ Cal</a>${btn2(e.c)}`)).join('')}</div>`
+  ${L.length?`<div class="card">${L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}${sent.has(sentKey(e))?' <span class="tag ok">in calendar</span>':''}`,`${calBtn(e)}${btn2(e.c)}`)).join('')}</div>`
    :`<div class="card empty">${all.length?'Nothing in this range.':'No dates yet. Open a contact, tap Edit, and add birthdays, anniversaries, the home purchase date and the kids.'}</div>`}`;
 }
 const btn2=c=>`<button class="btn sm pri" data-log="${esc(c.id)}" data-ty="note">Note ✓</button>`;
@@ -499,7 +500,7 @@ function exportICS(onlyNew){const all=allDates(),sent=new Set(S.calSent||[]);con
   S.calSent=[...new Set([...(S.calSent||[]),...list.map(sentKey)])];save();setTimeout(renderDates,300);toast(list.length+' dates in the file. Import it into Google Calendar.')}
 
 function renderUp(){const L=upcoming(30);
-  $('#up').innerHTML=`<h2>Upcoming dates <small>next 30 days</small></h2>`+(L.length?L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}`,`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" aria-label="Add to Google Calendar">+ Cal</a>`)).join(''):'<p class="small" style="margin:4px">No birthdays or anniversaries in the next 30 days. Add dates to contacts to see them here.</p>')+`<button class="btn sm" data-act="godates" style="margin-top:10px">All key dates</button>`}
+  $('#up').innerHTML=`<h2>Upcoming dates <small>next 30 days</small></h2>`+(L.length?L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}`,`${calBtn(e)}`)).join(''):'<p class="small" style="margin:4px">No birthdays or anniversaries in the next 30 days. Add dates to contacts to see them here.</p>')+`<button class="btn sm" data-act="godates" style="margin-top:10px">All key dates</button>`}
 function newGroup(n){let g=S.groups.find(g=>g.name.toLowerCase()===n.toLowerCase());if(!g){g={id:uid(),name:n};S.groups.push(g);save()}return g}
 function linkSpouse(x,oldSp){if(oldSp&&oldSp!==x.spouseId){const o=S.contacts.find(c=>c.id===oldSp);if(o&&o.spouseId===x.id)delete o.spouseId}
   if(x.spouseId){const sp=S.contacts.find(c=>c.id===x.spouseId);if(!sp){delete x.spouseId;return}
@@ -572,6 +573,41 @@ function printGroup(gid){const g=S.groups.find(x=>x.id===gid);const L=groupRows(
 function exportGroups(ids){const H=['Group','First Name','Last Name','Spouse','Grade','Phone','Email','Address'];const rows=[];
   for(const id of ids){const g=S.groups.find(x=>x.id===id);for(const c of groupRows([id]))rows.push([g.name,c.first,c.last,c.spouse,c.grade,c.phone,c.email,c.address].map(csvq).join(','))}
   share('sphere-groups-'+TODAY()+'.csv',[H.join(','),...rows].join('\n'),'text/csv')}
+/* ---------- Google Calendar: one-tap add ---------- */
+let CALE={},GTOK=null,GTOKEXP=0,gisP=null;
+const isSent=e=>(S.calSent||[]).includes(sentKey(e));
+function markSent(e){S.calSent=[...new Set([...(S.calSent||[]),sentKey(e)])];save()}
+function calBtn(e,long){const k=sentKey(e);CALE[k]=e;
+  if(isSent(e))return`<button class="btn sm ghost" data-calk="${esc(k)}" data-again="1" title="Already in your calendar. Tap to add again." style="color:var(--ok)">✓ ${long?'In calendar':'Added'}</button>`;
+  return gConnected()?`<button class="btn sm pri" data-calk="${esc(k)}">${long?'Add to calendar':'+ Cal'}</button>`:`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" data-calmark="${esc(k)}">${long?'Add to Google Calendar':'+ Cal'}</a>`}
+const gConnected=()=>!!(S.gcal&&S.gcal.clientId&&S.gcal.calId);
+function loadGIS(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();if(gisP)return gisP;
+  gisP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.async=true;sc.onload=ok;sc.onerror=()=>{gisP=null;no(new Error('Could not reach Google'))};document.head.appendChild(sc)});return gisP}
+async function gToken(){if(GTOK&&Date.now()<GTOKEXP)return GTOK;await loadGIS();
+  return new Promise((ok,no)=>{const tc=google.accounts.oauth2.initTokenClient({client_id:S.gcal.clientId,scope:'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',prompt:'',
+    callback:r=>{if(r.error){no(new Error(r.error_description||r.error));return}GTOK=r.access_token;GTOKEXP=Date.now()+((r.expires_in||3600)-60)*1000;ok(GTOK)},error_callback:er=>no(new Error(er.message||er.type||'Sign-in closed'))});tc.requestAccessToken()})}
+async function gApi(path,opt={}){const t=await gToken();const r=await fetch('https://www.googleapis.com/calendar/v3/'+path,{...opt,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'}});
+  if(r.status===401){GTOK=null}return r}
+const evId=e=>'sph'+[...new TextEncoder().encode(sentKey(e))].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function gAdd(e){const s0=evStart(e),en=new Date(s0);en.setDate(en.getDate()+1);const id=evId(e);
+  const body={id,summary:e.title,description:evDesc(e),start:{date:ds(s0)},end:{date:ds(en)},recurrence:['RRULE:FREQ=YEARLY'],transparency:'transparent',status:'confirmed',
+    reminders:{useDefault:false,overrides:[{method:'email',minutes:9540},{method:'popup',minutes:9540}]}};
+  const cal=encodeURIComponent(S.gcal.calId);
+  let r=await gApi(`calendars/${cal}/events`,{method:'POST',body:JSON.stringify(body)});
+  if(r.status===409)r=await gApi(`calendars/${cal}/events/${id}`,{method:'PUT',body:JSON.stringify(body)});
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error((j.error&&j.error.message)||('Google said '+r.status))}
+  markSent(e)}
+async function calClick(k){const e=CALE[k];if(!e)return;
+  try{toast('Adding '+e.title+'…');await gAdd(e);toast(e.title+' is in '+(S.gcal.calName||'your calendar')+', with an email 7 days before');render()}
+  catch(er){toast('Could not add: '+er.message)}}
+async function gAddAll(){const L=allDates().filter(e=>!isSent(e));if(!L.length){toast('Everything is already in your calendar');return}
+  let n=0,bad=0;for(const e of L){try{await gAdd(e);n++;toast(`Adding to calendar: ${n} of ${L.length}`)}catch(er){bad++;if(bad>3){toast('Stopped: '+er.message);break}}await sleep(250)}
+  render();toast(`${n} date${n===1?'':'s'} added to ${S.gcal.calName||'your calendar'}`+(bad?`, ${bad} failed`:''))}
+async function gPickCal(){try{const r=await gApi('users/me/calendarList?minAccessRole=writer');const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
+  const items=j.items||[];const def=items.find(c=>/client dates/i.test(c.summary))||items.find(c=>c.primary);
+  openSheet(`<div class="hd"><h3>Which calendar?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><div class="card">${items.map(c=>`<div class="row"><div class="who"><b>${esc(c.summary)}</b>${def&&def.id===c.id?'<span>Suggested</span>':''}</div><button class="btn sm ${def&&def.id===c.id?'pri':''}" data-gcal="${esc(c.id)}" data-gname="${esc(c.summary)}">Use this</button></div>`).join('')}</div>`);
+  pane.onclick=ev=>{const b=ev.target.closest('[data-gcal]');if(!b)return;S.gcal.calId=b.dataset.gcal;S.gcal.calName=b.dataset.gname;save();closeSheet();render();toast('Connected to '+S.gcal.calName+'. + Cal now adds in one tap.')}}
+  catch(er){toast('Could not connect: '+er.message)}}
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
@@ -663,6 +699,10 @@ function renderMore(){
   <form class="card" id="gform"><div class="goals">${[['note','Notes'],['call','Calls'],['popby','Pop-bys']].map(([k,l])=>`<label class="f">${l}<input type="number" min="0" name="${k}" value="${S.goals[k]}"></label>`).join('')}</div>
   <h2 style="margin-top:6px">Reach out every (days)</h2><div class="goals" style="grid-template-columns:repeat(5,minmax(0,1fr))">${GRADES.map(g=>`<label class="f">${g}<input type="number" min="0" name="c_${g}" value="${S.cadence[g]}"></label>`).join('')}</div>
   <p class="small">0 means that grade never shows as due. D contacts are left out of your plan.</p><button class="btn pri" type="submit">Save goals</button></form>
+  <h2>Google Calendar</h2>
+  <div class="card">${gConnected()?`<p style="margin-top:0">Connected to <b>${esc(S.gcal.calName)}</b>. Tapping + Cal adds the date there in one tap, repeating yearly, with an email and a phone alert 7 days before. Dates already added show a green check.</p><div class="btns"><button class="btn" data-act="gpick">Change calendar</button><button class="btn ghost" data-act="gdisc">Disconnect</button></div>`
+   :`<p style="margin-top:0">Connect once and + Cal adds dates straight into your calendar, no extra screens.</p><label class="f">Google Client ID<input type="text" id="gcid" value="${esc((S.gcal||{}).clientId||'')}" placeholder="1234-abc.apps.googleusercontent.com"></label><button class="btn pri" data-act="gconnect">Connect Google Calendar</button>
+   <details style="margin-top:10px"><summary class="small">How to get a Client ID (one time, about 5 minutes)</summary><ol class="small" style="font-size:14px;color:var(--ink)"><li>Go to console.cloud.google.com and create a project called Sphere.</li><li>APIs &amp; Services, Library: enable <b>Google Calendar API</b>.</li><li>OAuth consent screen: External, app name Sphere, add your Gmail as a test user.</li><li>Credentials, Create credentials, OAuth client ID, type <b>Web application</b>. Under Authorized JavaScript origins add <b>${esc(location.origin)}</b>.</li><li>Copy the Client ID, paste it above, and tap Connect.</li></ol></details>`}</div>
   <h2>Contacts and backup</h2>
   <div class="card"><div class="btns"><button class="btn pri" data-act="import">Import CSV, vCard or backup</button><button class="btn" data-act="csv">Export CSV</button><button class="btn" data-act="backup">Back up everything</button></div>
   <p class="small">Your contacts live only on this phone, in this app. Back up every week or two and save the file to iCloud Drive. To restore, import the backup file.</p>
@@ -680,6 +720,8 @@ document.addEventListener('click',e=>{
 
 /* ---------- global clicks ---------- */
 document.addEventListener('click',e=>{
+  const ck=e.target.closest('[data-calk]');if(ck){e.preventDefault();const k=ck.dataset.calk;if(ck.dataset.again&&!gConnected()){window.open(gcalURL(CALE[k]),'_blank','noopener');return}if(gConnected())calClick(k);else window.open(gcalURL(CALE[k]),'_blank','noopener');return}
+  const cm=e.target.closest('[data-calmark]');if(cm){const ev=CALE[cm.dataset.calmark];if(ev){markSent(ev);setTimeout(render,400)}return}
   const o=e.target.closest('[data-open]');if(o){e.preventDefault();openContact(o.dataset.open);return}
   const pb=e.target.closest('[data-pb]');if(pb){e.preventDefault();logTouch(pb.dataset.pb,'popby');map&&map.closePopup();return}
   const lg=e.target.closest('[data-log]');if(lg){logTouch(lg.dataset.log,lg.dataset.ty);return}
@@ -702,6 +744,10 @@ document.addEventListener('click',e=>{
   if(k==='seldel'&&SELS.size){const ids=[...SELS];ask('Delete '+ids.length+' contact'+(ids.length===1?'':'s')+' and their history? This cannot be undone unless you have a backup.','Delete '+ids.length,()=>{delContacts(ids);SEL=false})}
   if(k==='delall')ask('Delete all '+S.contacts.length+' contacts and their history? Your goals and items of value stay. Tap Back up everything first if you might want them back.','Delete all contacts',()=>delContacts(S.contacts.map(c=>c.id)));
   if(k==='icsnew')exportICS(true);
+  if(k==='gaddall')gAddAll();
+  if(k==='gconnect'){const v=($('#gcid')||{}).value||'';if(!/apps\.googleusercontent\.com$/.test(v.trim())){toast('Paste the Client ID that ends in apps.googleusercontent.com');return}S.gcal={...(S.gcal||{}),clientId:v.trim()};save();GTOK=null;gPickCal()}
+  if(k==='gdisc'){S.gcal={};GTOK=null;save();render();toast('Google Calendar disconnected')}
+  if(k==='gpick')gPickCal();
   if(k==='icsall')exportICS(false);
   if(k==='csv')exportCSV();
   if(k==='backup')share('sphere-backup-'+TODAY()+'.json',JSON.stringify(S),'application/json');
@@ -785,6 +831,7 @@ function loadSample(){
 }
 
 render();
+try{if(gConnected())loadGIS().catch(()=>{})}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.addEventListener('focus',()=>render());
 }
