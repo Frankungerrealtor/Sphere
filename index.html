@@ -1055,6 +1055,7 @@ document.addEventListener('click',e=>{
   if(k==='gdisc'){S.gcal={};GTOK=null;save();render();toast('Google Calendar disconnected')}
   if(k==='gpick')gPickCal();
   if(k==='icsall')exportICS(false);
+  if((k==='csv'||k==='backup')&&A&&A.token)call('exported',{method:'POST',body:'{}'}).catch(()=>{});
   if(k==='csv')exportCSV();
   if(k==='backup')share('sphere-backup-'+TODAY()+'.json',JSON.stringify(S),'application/json');
   if(k==='unsample'){const ids=new Set(S.contacts.filter(c=>c.sample).map(c=>c.id));S.contacts=S.contacts.filter(c=>!c.sample);S.touches=S.touches.filter(t=>!ids.has(t.cid));save();render();toast('Sample contacts removed')}
