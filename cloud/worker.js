@@ -9,7 +9,7 @@
 // resume, reset or delete them. Customers choose their own password the first time they sign in.
 // Paused accounts (or trials past their end date) can still sign in and see or export their contacts,
 // but cannot save changes.
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
 const MAX_VAULT = 8 * 1024 * 1024; // characters of base64 ciphertext
 const SESSION_DAYS = 90;
@@ -66,6 +66,13 @@ export default {
     return env.ASSETS.fetch(req);
   }
 };
+
+// Owner tools for the admin console on Frank's Deal Manager (deals Worker). Only reachable through a
+// Cloudflare service binding from a Worker on the same Cloudflare account, never from the internet,
+// so no password or secret is needed. It can do exactly what the owner can do on /admin.html.
+export class Admin extends WorkerEntrypoint {
+  async call(action, body) { return this.env.STORE.get(this.env.STORE.idFromName('main')).adminCall(String(action || ''), body || null); }
+}
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const err = (m, status = 400) => json({ error: m }, status);
@@ -182,7 +189,16 @@ export class Store extends DurableObject {
     try { return await this.route(req); }
     catch (e) { console.error(e && e.stack || e); return err('Something went wrong on the server. Please try again.', 500); }
   }
-  async route(req) {
+  // Runs one admin/<action> request as the owner account (for the Admin entrypoint above).
+  async adminCall(action, body) {
+    if (!/^[a-z]{2,20}$/.test(action)) return { status: 400, data: { error: 'Bad request.' } };
+    const owner = this.one("SELECT * FROM users WHERE role='owner'");
+    if (!owner) return { status: 409, data: { error: 'Sphere has no owner account yet.' } };
+    const req = new Request('https://sphere.internal/api/admin/' + action, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    let r; try { r = await this.route(req, owner); } catch (e) { console.error(e && e.stack || e); return { status: 500, data: { error: 'Something went wrong in Sphere.' } }; }
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  }
+  async route(req, asOwner) {
     if (new URL(req.url).pathname === '/stripe/webhook') return this.stripeWebhook(req);
     const path = new URL(req.url).pathname.replace(/^\/api\//, '');
     let b = null;
@@ -268,7 +284,7 @@ export class Store extends DurableObject {
     }
 
     // ---------- signed in ----------
-    const me = await this.session(req);
+    const me = asOwner || await this.session(req);
     if (!me) return err('Please sign in again.', 401);
     const status = effective(me);
 
