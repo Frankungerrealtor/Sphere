@@ -11,7 +11,9 @@
 // but cannot save changes.
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
 
-const MAX_VAULT = 8 * 1024 * 1024; // characters of base64 ciphertext
+// Cloudflare caps one SQLite row at 8 MB; keep each saved vault safely under that. A phone browser holds
+// about 5 MB of app data, which encrypts to about 6.7 MB, so real accounts never reach this.
+const MAX_VAULT = 7.5 * 1024 * 1024; // characters of base64 ciphertext
 const SESSION_DAYS = 90;
 const USER_RE = /^(?:[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}|[a-z0-9._-]{2,40})$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
