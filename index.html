@@ -73,6 +73,11 @@ h2 small{font-weight:500;color:var(--mut);font-size:14px;margin-left:6px}
 .pnone{font-size:13px;color:var(--mut);margin:6px 0 2px}
 .wk{font-size:13px;color:var(--mut);margin:10px 2px 0}
 .wk b{color:var(--ink)}
+.stl label{display:flex;gap:10px;align-items:center;padding:9px 2px;font-size:15px;border-bottom:1px solid var(--line);cursor:pointer}
+.stl label:last-child{border-bottom:0}
+.stl input{width:20px;height:20px;accent-color:var(--acc);flex:none;margin:0}
+.stl small{color:var(--mut);margin-left:auto;font-size:12px;white-space:nowrap}
+.sttab td{padding:6px}.sttab input[type=number]{width:90px;min-height:38px}.sttab input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}.sttab input[type=text]{min-height:38px}
 @media(max-width:1099px){.gact{display:none!important}}
 @media(max-width:760px){.plan{grid-template-columns:1fr}}
 .row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
@@ -306,6 +311,11 @@ const telv=p=>String(p||'').replace(/[^\d+]/g,'');
 /* ---------- index & status ---------- */
 let IX={};
 function buildIx(){IX={};for(const t of S.touches){const o=IX[t.cid]||(IX[t.cid]={last:null,by:{},list:[]});o.list.push(t);if(t.type!=='referral'){if(!o.last||t.date>o.last)o.last=t.date}if(!o.by[t.type]||t.date>o.by[t.type])o.by[t.type]=t.date}}
+const STAT0=[['new','New / Unqualified',1,2],['ltp','Long-term Prospect',1,90],['hot','Hot Prospect',1,30],['cur','Current Client',1,7],['pcao','Past Client - Active Opportunity',1,30],['past','Past Client',1,180],['pcsr','Past Client - Strong Referral Source',1,90],['pers','Personal (non-client)',0,0],['b2b','Business-to-Business (non-client)',1,180],['un','Unassigned',0,0],['x1','',0,0],['x2','',0,0],['x3','',0,0]];
+function stats(){if(!Array.isArray(S.statuses)||!S.statuses.length)S.statuses=STAT0.map(([id,name,on,days])=>({id,name,on:!!on,days,custom:id[0]==='x'}));return S.statuses}
+const statOf=c=>stats().find(x=>x.id===(c.status||'un'))||stats().find(x=>x.id==='un');
+const statList=()=>stats().filter(x=>!x.custom||(x.name||'').trim());
+function setStatus(ids,v){const done=new Set();for(const id of ids){const c=S.contacts.find(x=>x.id===id);if(!c)continue;c.status=v;done.add(c.id);if(c.spouseId){const sp=S.contacts.find(x=>x.id===c.spouseId);if(sp){sp.status=v;done.add(sp.id)}}}save();render();return done.size}
 function st(c){
   const t=TODAY(),o=IX[c.id]||{by:{},list:[]};
   const age=days(c.created||t,t);
@@ -315,8 +325,10 @@ function st(c){
     const s=[after(['note']),after(['call']),after(['popby','meeting'])];
     if(!s.every(Boolean)){const i=s.indexOf(false);p222={s,i,due:[2,14,60][i]-age,type:['note','call','popby'][i]}}
   }
-  const cad=S.cadence[c.grade]||0, last=o.last||c.created||t, since=days(last,t);
-  return{p222,since,hasTouch:!!o.last,over:cad?since-cad:-1e9,due:cad>0&&since>=cad,cad,by:o.by};
+  const sg=S.cadence[c.grade]||0,so_=statOf(c),so=c.grade!=='D'&&so_&&so_.on&&+so_.days>0?+so_.days:0;
+  const cad=sg&&so?Math.min(sg,so):(sg||so), last=o.last||c.created||t, since=days(last,t);
+  const why=so&&(!sg||so<sg)?so_.name+', every '+so+' days':(c.grade||'')+' grade, every '+sg+' days';
+  return{p222,since,hasTouch:!!o.last,over:cad?since-cad:-1e9,due:cad>0&&since>=cad,cad,by:o.by,why};
 }
 function suggest(c,s){
   if(s.p222)return s.p222.type;
@@ -391,7 +403,7 @@ function todayPlan(){
   const doneT=ty=>S.touches.filter(x=>x.date===t&&sameT(x.type,ty)).length;
   const L=S.contacts.filter(c=>c.grade!=='D'&&!used.has(c.id)&&!(sn[c.id]>t)).map(c=>({c,s:st(c)}));
   const p2=L.filter(x=>x.s.p222&&x.s.p222.due<=0).sort((a,b)=>a.s.p222.due-b.s.p222.due);
-  const du=L.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
+  const du=L.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>a.s.cad-b.s.cad||rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
   const isA=c=>(c.grade==='A+'||c.grade==='A')&&(c.lat||c.address);
   const pbDays=c=>{const o=IX[c.id];return o&&o.by.popby?days(o.by.popby,t):9999};
   const pbDue=S.contacts.filter(c=>isA(c)&&!(sn[c.id]>t)&&pbDays(c)>=30).sort((a,b)=>rank(a.grade)-rank(b.grade)||pbDays(b)-pbDays(a));
@@ -399,9 +411,9 @@ function todayPlan(){
   const quota={};for(const k in cols)quota[k]=Math.max(1,Math.ceil((S.goals[k]||0)/5),k==='popby'?Math.ceil(nA/20):0)-doneT(k)-cols[k].length;
   for(const c of pbDue){if(quota.popby<=0)break;if(used.has(c.id))continue;const d=pbDays(c);quota.popby--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols.popby.push({c,ty:'popby',why:'Monthly pop-by · '+(d>=9999?'no pop-by yet':'last one '+ago(d))})}
   for(const {c,s} of p2){if(used.has(c.id))continue;const ty=s.p222.type,k=ty==='meeting'?'popby':ty;if(!cols[k]||quota[k]<=0)continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty,why:'New contact 2-2-2: '+(['note','call','meet'][s.p222.i])+(s.p222.due<0?', '+(-s.p222.due)+'d late':', due today')})}
-  for(const {c,s} of du){if(used.has(c.id))continue;const ty=suggest(c,s);if(!cols[ty]||quota[ty]<=0)continue;quota[ty]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[ty].push({c,ty,why:s.hasTouch?'Last touch '+ago(s.since):'No touches yet'})}
+  for(const {c,s} of du){if(used.has(c.id))continue;const ty=suggest(c,s);if(!cols[ty]||quota[ty]<=0)continue;quota[ty]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[ty].push({c,ty,why:esc(s.why||'')+' · '+(s.hasTouch?'last touch '+ago(s.since):'no touches yet')})}
   const can={call:c=>!!telv(c.phone),popby:c=>!!(c.lat||c.address),note:()=>true};
-  for(const k of ['call','popby','note'])for(const {c,s} of du){if(quota[k]<=0)break;if(used.has(c.id)||!can[k](c))continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty:k,why:(s.hasTouch?'Last touch '+ago(s.since):'No touches yet')})}
+  for(const k of ['call','popby','note'])for(const {c,s} of du){if(quota[k]<=0)break;if(used.has(c.id)||!can[k](c))continue;quota[k]--;(used.add(c.id),c.spouseId&&used.add(c.spouseId));cols[k].push({c,ty:k,why:esc(s.why||'')+' · '+(s.hasTouch?'last touch '+ago(s.since):'no touches yet')})}
   return{cols,used,doneT};
 }
 function todoHTML(x){
@@ -421,7 +433,7 @@ function renderToday(){
   const act=S.contacts.filter(c=>c.grade!=='D'&&!P.used.has(c.id));
   const st_=act.map(c=>({c,s:st(c)}));
   const n222=st_.filter(x=>x.s.p222).sort((a,b)=>a.s.p222.due-b.s.p222.due);
-  const due=st_.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
+  const due=st_.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>a.s.cad-b.s.cad||rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
   const btn=(c,ty)=>`<button class="btn sm ${ty==='popby'?'acc':'pri'}" data-log="${esc(c.id)}" data-ty="${ty}">${TT[ty]} ✓</button>`;
   const byId={};for(const c of S.contacts)byId[c.id]=c;
   const fu=follows().filter(f=>f.due>t&&f.due<=addD(t,30)&&byId[f.cid]);
@@ -439,7 +451,7 @@ function renderToday(){
   <h2>This month's item of value</h2>
   <div class="card">${iovM?`<p style="margin:0 0 8px"><b>${esc(iovM.title)}</b></p><p class="small">${iovM.sent?'Logged as sent to '+iovM.sent+' people.':'Not sent yet.'}</p>`:`<p class="small" style="margin-top:0">Nothing set for ${pd(t).toLocaleDateString(undefined,{month:'long'})}. Pick one under More.</p>`}<button class="btn sm" data-act="goiov">Manage items of value</button></div>`;
 }
-let GF='All',SEL=false,SELS=new Set(),SHOWN=[];
+let SF='',GF='All',SEL=false,SELS=new Set(),SHOWN=[];
 function delContacts(ids){ids=new Set(ids);S.contacts=S.contacts.filter(c=>!ids.has(c.id));S.touches=S.touches.filter(t=>!ids.has(t.cid));save();SELS.clear();render();toast(ids.size+' contact'+(ids.size===1?'':'s')+' deleted')}
 function renderPeople(){
   const q=$('#q').value.trim().toLowerCase();
@@ -450,14 +462,17 @@ function renderPeople(){
   if(GF==='Due')L=L.filter(x=>x.s.due||x.s.p222);
   if(GF==='New')L=L.filter(x=>x.s.p222);
   if(GF.startsWith('g:'))L=L.filter(x=>(x.c.groups||[]).includes(GF.slice(2)));
+  if(SF)L=L.filter(x=>(x.c.status||'un')===SF);
   if(q)L=L.filter(({c})=>[c.first,c.last,c.address,c.tags,c.email,c.phone,c.family,c.source,c.spouse,...(c.groups||[]).map(id=>(S.groups.find(g=>g.id===id)||{}).name)].join(' ').toLowerCase().includes(q));
   L.sort((a,b)=>(a.c.last||a.c.first||'').localeCompare(b.c.last||b.c.first||'')||(a.c.first||'').localeCompare(b.c.first||''));
   SHOWN=L.map(x=>x.c.id);SELS=new Set([...SELS].filter(id=>S.contacts.some(c=>c.id===id)));
-  const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm" data-act="selgroup">Add to group</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
-  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button><button class="btn ghost" data-act="manage">Manage relationships</button>':''}${(()=>{const n=S.contacts.length&&!SEL?needSpouse().length:0;return n?`<button class="btn acc" data-act="mkspouses">Make ${n} spouse${n===1?'':'s'} into contacts</button>`:''})()}</div>`+bar+
-   (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
+  const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm" data-act="selgroup">Add to group</button><button class="btn sm" data-act="selstatus">Set status</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
+  const sc={};for(const c of S.contacts){const k=c.status||'un';sc[k]=(sc[k]||0)+1}
+  $('#plist').innerHTML=`<select id="stf" aria-label="Status" style="margin:4px 0 6px"><option value="">All statuses</option>${statList().map(x=>`<option value="${esc(x.id)}" ${SF===x.id?'selected':''}>${esc(x.name)} · ${sc[x.id]||0}</option>`).join('')}</select><div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button><button class="btn ghost" data-act="manage">Manage relationships</button>':''}${(()=>{const n=S.contacts.length&&!SEL?needSpouse().length:0;return n?`<button class="btn acc" data-act="mkspouses">Make ${n} spouse${n===1?'':'s'} into contacts</button>`:''})()}</div>`+bar+
+   (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+((c.status||'un')!=='un'?' · <b style="display:inline;font-weight:600;color:var(--ink)">'+esc(statOf(c).name)+'</b>':'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
 }
 $('#q').oninput=renderPeople;
+document.addEventListener('change',e=>{if(e.target.id==='stf'){SF=e.target.value;renderPeople()}});
 $('#nearq').oninput=()=>renderMap();
 
 /* ---------- contact sheet ---------- */
@@ -490,6 +505,8 @@ function openContact(id){
   ${c.family?`<p class="meta">Family <b>${esc(c.family)}</b></p>`:''}${datesOf(c).length?`<h2>Key dates</h2><div class="card">${datesOf(c).map(e=>`<div class="row"><div class="who"><b>${esc(e.what)}</b><span>${esc(nice(e.d))} · ${whenTxt(e)}</span></div>${calBtn(e,true)}</div>`).join('')}</div>`:''}
   ${c.source?`<p class="meta">Referred by / source <b>${esc(c.source)}</b></p>`:''}${c.tags?`<p class="meta">Tags <b>${esc(c.tags)}</b></p>`:''}
   ${c.notes?`<p class="meta" style="white-space:pre-wrap">${esc(c.notes)}</p>`:''}
+  <h2>Status <small>pick one${c.spouseId?', shared with spouse':''}</small></h2>
+  <div class="card stl">${statList().map(x=>`<label><input type="radio" name="cst" value="${esc(x.id)}" ${(c.status||'un')===x.id?'checked':''}>${esc(x.name)}${x.on&&x.days?`<small>every ${x.days} days</small>`:'<small>no reminders</small>'}</label>`).join('')}</div>
   <h2>Log a touch</h2>
   <input type="text" id="memo" placeholder="Optional detail, e.g. dropped off coffee card">
   <div class="grid2" style="margin:8px 0"><label class="f">Date<input type="date" id="ldate" value="${TODAY()}"></label></div>
@@ -504,6 +521,7 @@ function openContact(id){
   <div class="btns" style="margin-top:18px"><button class="btn pri" data-edit="${esc(c.id)}">Edit</button>${c.lat?`<button class="btn" data-mapto="${esc(c.id)}">Show on map</button>`:''}</div>`);
   pane.dataset.cid=c.id;
 }
+pane.addEventListener('change',e=>{if(e.target.name==='cst'){const cid=pane.dataset.cid;const n=setStatus([cid],e.target.value);toast('Status set to '+statOf(S.contacts.find(x=>x.id===cid)).name+(n>1?' for both spouses':''))}});
 pane.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const cid=pane.dataset.cid;
   if(b.dataset.l){logTouch(cid,b.dataset.l,$('#memo').value.trim(),$('#ldate').value||TODAY());openContact(cid)}
@@ -639,7 +657,7 @@ function newGroup(n){let g=S.groups.find(g=>g.name.toLowerCase()===n.toLowerCase
 function linkSpouse(x,oldSp){if(oldSp&&oldSp!==x.spouseId){const o=S.contacts.find(c=>c.id===oldSp);if(o&&o.spouseId===x.id)delete o.spouseId}
   if(x.spouseId){const sp=S.contacts.find(c=>c.id===x.spouseId);if(!sp){delete x.spouseId;return}
     if(sp.spouseId&&sp.spouseId!==x.id){const o=S.contacts.find(c=>c.id===sp.spouseId);if(o)delete o.spouseId}
-    sp.spouseId=x.id;if(!sp.spouse)sp.spouse=x.first;if(!x.spouse||x.spouse===x.spouseOld)x.spouse=sp.first;
+    sp.spouseId=x.id;if(!sp.spouse)sp.spouse=x.first;if(x.status)sp.status=x.status;else if(sp.status)x.status=sp.status;if(!x.spouse||x.spouse===x.spouseOld)x.spouse=sp.first;
     for(const k of ['wedding','anniv']){if(x[k])sp[k]=x[k];else if(sp[k])x[k]=sp[k]}if(!sp.spouseBday&&x.birthday)sp.spouseBday=x.birthday;if(!x.spouseBday&&sp.birthday)x.spouseBday=sp.birthday}}
 function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).includes(id)).length;
   openSheet(`<div class="hd"><h3>${pick?'Add '+SELS.size+' to a group':'Groups'}</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
@@ -655,7 +673,7 @@ function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).inc
 const inG=(c,gid)=>(c.groups||[]).includes(gid);
 const sortN=(a,b)=>(a.last||a.first||'').localeCompare(b.last||b.first||'')||(a.first||'').localeCompare(b.first||'');
 function makeSpouse(c){const p=c.spouse.trim().split(/\s+/);const sp={id:uid(),created:TODAY(),first:p[0],last:p.length>1?p.slice(1).join(' '):c.last,grade:c.grade,address:c.address,lat:c.lat,lng:c.lng,birthday:c.spouseBday||'',wedding:c.wedding||'',anniv:c.anniv||'',spouse:c.first,spouseBday:c.birthday||'',spouseId:c.id,groups:[...(c.groups||[])],kids:(c.kids||[]).map(k=>({...k}))};
-  for(const k of ['unit','street','city','prov','postal','country','geoApprox'])if(c[k])sp[k]=c[k];
+  for(const k of ['unit','street','city','prov','postal','country','geoApprox','status'])if(c[k])sp[k]=c[k];
   S.contacts.push(sp);c.spouseId=sp.id;return sp}
 function needSpouse(){return S.contacts.filter(c=>c.spouse&&c.spouse.trim()&&!c.spouseId&&!c.unlinked&&!spouseOf(c))}
 function spouseOf(c){if(c.spouseId){const sp=S.contacts.find(x=>x.id===c.spouseId);if(sp)return sp}
@@ -996,6 +1014,10 @@ function renderMore(){
   <form class="card" id="gform"><div class="goals">${[['note','Notes'],['call','Calls'],['popby','Pop-bys']].map(([k,l])=>`<label class="f">${l}<input type="number" min="0" name="${k}" value="${S.goals[k]}"></label>`).join('')}</div>
   <h2 style="margin-top:6px">Reach out every (days)</h2><div class="goals" style="grid-template-columns:repeat(5,minmax(0,1fr))">${GRADES.map(g=>`<label class="f">${g}<input type="number" min="0" name="c_${g}" value="${S.cadence[g]}"></label>`).join('')}</div>
   <p class="small">0 means that grade never shows as due. D contacts are left out of your plan.</p><button class="btn pri" type="submit">Save goals</button></form>
+  <h2>Keep in touch by status</h2>
+  <form class="card" id="stform"><p class="small" style="margin-top:0">Each contact has one status. When a status is on, the contact comes up on What to do today after this many days without a touch. If their grade time is shorter, the shorter one wins. D contacts never come up.</p>
+  <div class="scroll"><table class="gt sttab"><thead><tr><th>Status</th><th class="n">On</th><th>Every (days)</th></tr></thead><tbody>${stats().map(x=>`<tr><td>${x.custom?`<input type="text" name="n_${x.id}" value="${esc(x.name)}" placeholder="Your own status">`:esc(x.name)}</td><td class="n"><input type="checkbox" name="o_${x.id}" ${x.on?'checked':''} aria-label="On"></td><td><input type="number" min="1" name="d_${x.id}" value="${x.days||''}"></td></tr>`).join('')}</tbody></table></div>
+  <button class="btn pri" type="submit" style="margin-top:10px">Save statuses</button></form>
   <h2>Account and sync</h2>
   <div class="card" id="syncCard">${SYNC.card()}</div>
   <h2>Google Calendar</h2>
@@ -1010,6 +1032,7 @@ function renderMore(){
   <details class="card"><summary>Put Sphere on your home screen</summary><ol class="small" style="font-size:15px;color:var(--ink)"><li>Open this page in Safari.</li><li>Tap Share, then Add to Home Screen, then Add.</li><li>Open Sphere from the new icon and add contacts there. The home-screen app keeps its own copy, separate from Safari.</li><li>Tap Find me on the Pop-bys tab and allow location.</li></ol></details>
   <div class="card"><div class="btns"><button class="btn danger" data-act="delall" ${S.contacts.length?'':'disabled'}>Delete all contacts</button><button class="btn danger" data-act="wipe">Erase all data</button></div></div>`;
   $('#iovf').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));if(!d.title.trim())return;S.iov.push({id:uid(),month:d.month||month,title:d.title.trim(),sent:0});save();renderMore()};
+  $('#stform').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);let kept=0;for(const x of stats()){if(x.custom){const nm=(d.get('n_'+x.id)||'').trim();if(!nm&&S.contacts.some(c=>c.status===x.id))kept++;else x.name=nm}x.days=Math.max(0,+d.get('d_'+x.id)||0);x.on=!!d.get('o_'+x.id)&&x.days>0&&(!x.custom||!!x.name)}save();renderMore();toast(kept?'Saved. A custom status in use was kept.':'Statuses saved')};
   $('#gform').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));for(const k of ['note','call','popby'])S.goals[k]=Math.max(0,+d[k]||0);for(const g of GRADES)S.cadence[g]=Math.max(0,+d['c_'+g]||0);save();toast('Goals saved')};
 }
 document.addEventListener('click',e=>{
@@ -1042,6 +1065,8 @@ document.addEventListener('click',e=>{
   if(k==='groups')show('groups');
   if(k==='manage')show('manage');
   if(k==='mkspouses'){const L=needSpouse();const made=L.map(makeSpouse);save();render();toast(made.length+' spouse'+(made.length===1?'':'s')+' added and linked',()=>{const ids=new Set(made.map(x=>x.id));S.contacts=S.contacts.filter(x=>!ids.has(x.id));for(const c of L)delete c.spouseId;save();render()})}
+  if(k==='selstatus'){if(!SELS.size){toast('Tick some contacts first')}else{openSheet(`<div class="hd"><h3>Set status for ${SELS.size}</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p class="small">Linked spouses get the same status.</p><div class="card">${statList().map(x=>`<div class="row"><div class="who" style="cursor:default"><b>${esc(x.name)}</b><span>${x.on&&x.days?'every '+x.days+' days':'no reminders'}</span></div><button class="btn sm acc" data-setst="${esc(x.id)}">Set</button></div>`).join('')}</div>`);
+    pane.onclick=ev=>{const b=ev.target.closest('[data-setst]');if(!b)return;const n=setStatus([...SELS],b.dataset.setst);SEL=false;SELS.clear();closeSheet();pane.onclick=null;renderPeople();toast(n+' contacts set to '+(stats().find(x=>x.id===b.dataset.setst)||{}).name)}}}
   if(k==='selgroup'){if(!SELS.size){toast('Tick some contacts first');}else groupsSheet(true)}
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
@@ -1120,8 +1145,8 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   if(added.some(c=>c.address))geocode(added);
 };
 const csvq=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-function exportCSV(){buildIx();const H=['First Name','Last Name','Grade','Phone','Email','Address','Birthday','Wedding Anniversary','Spouse','Children','Home Anniversary','Family','Source','Tags','Notes','Last Touch','Latitude','Longitude'];
-  const rows=S.contacts.map(c=>[c.first,c.last,c.grade,c.phone,c.email,c.address,c.birthday,c.wedding,c.spouse,(c.kids||[]).map(k=>k.name+(k.birthday?' '+k.birthday:'')).join('; '),c.anniv,c.family,c.source,c.tags,c.notes,(IX[c.id]||{}).last||'',c.lat||'',c.lng||''].map(csvq).join(','));
+function exportCSV(){buildIx();const H=['First Name','Last Name','Grade','Phone','Email','Address','Birthday','Wedding Anniversary','Spouse','Children','Home Anniversary','Family','Source','Tags','Notes','Last Touch','Latitude','Longitude','Status'];
+  const rows=S.contacts.map(c=>[c.first,c.last,c.grade,c.phone,c.email,c.address,c.birthday,c.wedding,c.spouse,(c.kids||[]).map(k=>k.name+(k.birthday?' '+k.birthday:'')).join('; '),c.anniv,c.family,c.source,c.tags,c.notes,(IX[c.id]||{}).last||'',c.lat||'',c.lng||'',(c.status||'un')==='un'?'':statOf(c).name].map(csvq).join(','));
   share('sphere-contacts-'+TODAY()+'.csv',[H.join(','),...rows].join('\n'),'text/csv')}
 async function share(fn,data,type){const file=new File([data],fn,{type});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:fn});return}}catch(e){if(e.name==='AbortError')return}
