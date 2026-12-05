@@ -8,5 +8,6 @@
   "assets": { "directory": ".", "binding": "ASSETS" },
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
-  "vars": { "ALLOWED_ORIGINS": "https://frankungerrealtor.github.io" }
+  // ADMIN_URL: customers are managed from the shared admin console; /admin redirects there.
+  "vars": { "ALLOWED_ORIGINS": "https://frankungerrealtor.github.io", "ADMIN_URL": "https://deals.frankunger.workers.dev/admin" }
 }
