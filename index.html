@@ -803,13 +803,28 @@ function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><butto
 /* ---------- geocoding ---------- */
 let geoBusy=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function geoQs(a){
+  const parts=String(a||'').split(',').map(x=>x.trim()).filter(Boolean);if(parts.length>3&&/^(unit|suite|apt|ste|#)/i.test(parts[0]))parts.shift();let line=parts[0]||'';const city=parts[1]||'';const pr=(parts[2]||'').replace(/[A-Z]\d[A-Z]\s?\d[A-Z]\d/i,'').trim()||'BC';
+  const pc=((a||'').match(/[A-Z]\d[A-Z]\s?\d[A-Z]\d/i)||[''])[0];
+  line=line.replace(/^\s*(unit|suite|apt|ste|#)\s*\w+\s*[-,]?\s*/i,'').replace(/^\s*\w{1,5}\s*-\s*(?=\d)/,'').replace(/\s+(unit|suite|apt|ste|#)\s*\w+$/i,'').trim();
+  line=line.replace(/\bRd\b\.?/i,'Road').replace(/\bSt\b\.?$/i,'Street').replace(/\bAve\b\.?/i,'Avenue').replace(/\bDr\b\.?$/i,'Drive').replace(/\bBlvd\b\.?/i,'Boulevard').replace(/\bCres\b\.?/i,'Crescent').replace(/\bPl\b\.?$/i,'Place');
+  const Q=[[a,0]];
+  if(line&&city)Q.push([line+', '+city+', '+pr+', Canada',0]);
+  const street=line.replace(/^\d+[A-Za-z]?\s+/,'');
+  if(street&&street!==line&&city)Q.push([street+', '+city+', '+pr+', Canada',1]);
+  if(pc)Q.push([pc+', Canada',1]);
+  const seen=new Set();return Q.filter(([q])=>q&&!seen.has(q)&&seen.add(q));
+}
 async function geocode(list){
   list=list.filter(c=>c.address&&!c.lat);if(!list.length)return;
   if(geoBusy){return}geoBusy=true;let i=0,ok=0;
   for(const c of list){i++;$('#geoprog').textContent=`Placing addresses on the map: ${i} of ${list.length}`;
-    try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ca,us&q='+encodeURIComponent(c.address));const j=await r.json();
-      if(j[0]){c.lat=+j[0].lat;c.lng=+j[0].lon;delete c.geoFail;ok++}else c.geoFail=true}catch(e){c.geoFail=true}
-    save();if(VIEW==='map')renderMap();await sleep(1100)}
+    let hit=null;
+    for(const [q,approx] of geoQs(c.address)){
+      try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ca,us&q='+encodeURIComponent(q));const j=await r.json();if(j[0]){hit={lat:+j[0].lat,lng:+j[0].lon,approx};}}catch(e){}
+      await sleep(1100);if(hit)break}
+    if(hit){c.lat=hit.lat;c.lng=hit.lng;delete c.geoFail;if(hit.approx)c.geoApprox=1;else delete c.geoApprox;ok++}else c.geoFail=true;
+    save();if(VIEW==='map')renderMap()}
   geoBusy=false;$('#geoprog').textContent='';render();
   const bad=list.length-ok;if(bad)toast(bad+' address'+(bad>1?'es':'')+' could not be found. Check spelling and include the city.');
 }
@@ -840,6 +855,7 @@ function locate(quiet){
 $('#locate').onclick=()=>locate(false);
 function renderMap(){
   buildIx();
+  if(!S.geoV2){S.geoV2=1;for(const c of S.contacts)delete c.geoFail}
   if(!S.mapV2){S.mapV2=1;S.mapSort='dist';S.mapGrades=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D')}
   const MG=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D');
   $('#mapf').innerHTML=''+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('');
@@ -849,7 +865,7 @@ function renderMap(){
   const placed=L_.filter(x=>x.c.lat);
   if(map&&layer){layer.clearLayers();MK={};
     for(const {c,s} of placed){const m=L.circleMarker([c.lat,c.lng],{radius:c.grade==='A+'?11:9,color:'#fff',weight:2,fillColor:GC[c.grade]||'#888',fillOpacity:.95}).addTo(layer);
-      m.bindPopup(`<b>${esc(name(c))}</b> · ${esc(c.grade)}<br>${esc(c.address||'')}<br>${s.hasTouch?'Last touch '+ago(s.since):'No touches yet'}<br><a href="${esc(amap(c))}" target="_blank" rel="noopener">Directions</a> · <a href="#" data-open="${esc(c.id)}">Open</a> · <a href="#" data-pb="${esc(c.id)}">Log pop-by</a>`);MK[c.id]=m}}
+      m.bindPopup(`<b>${esc(name(c))}</b> · ${esc(c.grade)}<br>${esc(c.address||'')}${c.geoApprox?' <i>(pin is on the street, not the exact house)</i>':''}<br>${s.hasTouch?'Last touch '+ago(s.since):'No touches yet'}<br><a href="${esc(amap(c))}" target="_blank" rel="noopener">Directions</a> · <a href="#" data-open="${esc(c.id)}">Open</a> · <a href="#" data-pb="${esc(c.id)}">Log pop-by</a>`);MK[c.id]=m}}
   const missing=S.contacts.filter(c=>c.address&&!c.lat);
   if(!geoBusy)$('#geoprog').innerHTML=missing.length?`${missing.length} address${missing.length>1?'es are':' is'} not on the map yet. <button class="btn sm" id="geoGo">Place them</button>`:(S.contacts.some(c=>c.lat)?'':'Add home addresses to your contacts to see them here.');
   const gg=$('#geoGo');if(gg)gg.onclick=()=>geocode(S.contacts);
@@ -920,7 +936,7 @@ document.addEventListener('click',e=>{
   const pf=e.target.closest('[data-ppf]');if(pf){const f=(S.follow||[]).find(x=>x.id===pf.dataset.ppf);if(f){const old=f.due;f.due=addD(TODAY(),1);save();render();toast('Moved to tomorrow',()=>{f.due=old;save();render()})}return}
   const pc=e.target.closest('[data-ppc]');if(pc){const id=pc.dataset.ppc;S.snooze=S.snooze||{};const old=S.snooze[id];S.snooze[id]=addD(TODAY(),1);save();render();toast('Moved to tomorrow',()=>{if(old)S.snooze[id]=old;else delete S.snooze[id];save();render()});return}
   const fx=e.target.closest('[data-fdx]');if(fx){const f=(S.follow||[]).find(x=>x.id===fx.dataset.fdx);if(f){S.follow=S.follow.filter(x=>x!==f);save();render();if(sheet.classList.contains('on')&&pane.dataset.cid===f.cid)openContact(f.cid);toast('Follow-up removed',()=>{S.follow.push(f);save();render();if(sheet.classList.contains('on')&&pane.dataset.cid===f.cid)openContact(f.cid)})}return}
-  const g1=e.target.closest('[data-geo1]');if(g1){const c=S.contacts.find(x=>x.id===g1.dataset.geo1);if(c&&c.geoFail){openContact(c.id);toast('Check the address spelling and include the city, then try again');delete c.geoFail;save()}else if(c)geocode([c]);return}
+  const g1=e.target.closest('[data-geo1]');if(g1){const c=S.contacts.find(x=>x.id===g1.dataset.geo1);if(c&&c.geoFail){openContact(c.id);toast('Could not find this address. Check the spelling and city, then try again.');delete c.geoFail;save()}else if(c)geocode([c]);return}
   const lg=e.target.closest('[data-log]');if(lg){logTouch(lg.dataset.log,lg.dataset.ty);return}
   const g=e.target.closest('[data-gf]');if(g){GF=g.dataset.gf;renderPeople();return}
   const mg=e.target.closest('[data-mg]');if(mg){const g=mg.dataset.mg;let M=S.mapGrades||[];M=M.includes(g)?M.filter(x=>x!==g):[...M,g];S.mapGrades=M;save();renderMap();return}
