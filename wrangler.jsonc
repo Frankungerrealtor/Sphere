@@ -3,6 +3,8 @@
   "name": "sphere",
   "main": "cloud/worker.js",
   "compatibility_date": "2026-11-01",
+  // Keep variables added in the Cloudflare dashboard (such as SUPPORT) when a new version deploys.
+  "keep_vars": true,
   "assets": { "directory": ".", "binding": "ASSETS" },
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
