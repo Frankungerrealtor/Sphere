@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sphere">
-<meta name="theme-color" content="#0b4f5e">
+<meta name="theme-color" content="#1b5c9b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -18,15 +18,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a calm, quick working tool for a realtor between showings.
+   THEME: navy top bar, light grey ground, white panels, bright blue actions.
    IDEA: a sphere of influence - you at the centre, people in rings by grade.
    PICTURE: the live day plan and the pop-by map are the picture.
    COLOUR and TYPE: harbour teal ground for chrome, white work surface, coral for action; Figtree.
    LAYOUT: phone-first, bottom tab bar, sheets slide up for a person. */
 :root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0c1618);--soft:light-dark(#eef4f5,#18292e);--card:light-dark(#f4f8f9,#152428);
---ink:light-dark(#13242a,#e6eff1);--mut:light-dark(#5a6c73,#98adb3);--line:light-dark(#dbe5e8,#24373d);
---pri:light-dark(#0b4f5e,#64c2d4);--pri2:light-dark(#0b4f5e,#0e3a44);--acc:#ff6a3d;--ok:light-dark(#1f7a4f,#5fd09a);
---gAp:#e8553a;--gA:#f0952a;--gB:#1b8fa3;--gC:#6f7f8c;--gD:#a9b4bd;
+--bg:light-dark(#e8eaed,#0d1622);--soft:light-dark(#f5f6f7,#18243a);--card:light-dark(#ffffff,#15202f);
+--ink:light-dark(#1f2933,#e5ebf2);--mut:light-dark(#66727f,#9aa8b8);--line:light-dark(#dfe3e8,#263447);
+--pri:light-dark(#145a96,#6cb8f2);--pri2:light-dark(#1b5c9b,#123e6b);--acc:#12a7ea;--ok:light-dark(#1f8a4c,#5fd09a);
+--gAp:#0f4c81;--gA:#1f78c1;--gB:#12a7ea;--gC:#8593a1;--gD:#c3ccd5;
 --sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -38,7 +39,7 @@ header.top{position:sticky;top:0;z-index:20;background:var(--pri2);color:#fff;pa
 header.top h1{margin:0;font-size:26px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
 header.top p{margin:2px 0 0;opacity:.8;font-size:14px}
 main{padding:16px 16px calc(96px + var(--sab));max-width:760px;margin:0 auto}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:var(--sab)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--sab)}
 nav.tabs button{border:0;background:none;padding:8px 0 10px;font-size:12px;font-weight:600;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px}
 nav.tabs button svg{width:24px;height:24px}
 nav.tabs button.on{color:var(--pri)}
@@ -72,19 +73,19 @@ h2 small{font-weight:500;color:var(--mut);font-size:14px;margin-left:6px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .empty{text-align:center;padding:26px 16px;color:var(--mut)}
 .empty .btns{justify-content:center;margin-top:14px}
-input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);min-height:44px}
+input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
 textarea{min-height:80px;resize:vertical}
 label.f{display:block;margin-bottom:12px;font-size:14px;font-weight:600;color:var(--mut)}
 label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);font-weight:400}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .filters{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
-.filters button{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 13px;font-size:14px;font-weight:600;min-height:36px}
+.filters button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:6px 13px;font-size:14px;font-weight:600;min-height:36px}
 .filters button.on{background:var(--pri);color:light-dark(#fff,#062126);border-color:var(--pri)}
 .tag{display:inline-block;font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;background:light-dark(#ffe6dd,#3b2119);color:light-dark(#a33a17,#ffb59c);margin-left:4px;vertical-align:1px}
 .tag.ok{background:light-dark(#dcf3e7,#173326);color:var(--ok)}
 .sheet{position:fixed;inset:0;z-index:50;background:#0008;display:none;align-items:flex-end;justify-content:center}
 .sheet.on{display:flex}
-.sheet .pane{background:var(--bg);width:100%;max-width:760px;max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(24px + var(--sab));animation:up .22s ease-out}
+.sheet .pane{background:var(--card);width:100%;max-width:760px;max-height:94vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(24px + var(--sab));animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.sheet .pane{animation:none}.meter div{transition:none}}
 .pane .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -95,7 +96,7 @@ label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);fo
 .quick svg{width:22px;height:22px}
 .quick .off{opacity:.35;pointer-events:none}
 .logs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.logs button{min-height:48px;border:2px solid var(--line);background:var(--bg);border-radius:12px;font-weight:600;font-size:14px}
+.logs button{min-height:48px;border:2px solid var(--line);background:var(--card);border-radius:12px;font-weight:600;font-size:14px}
 .logs button:active{background:var(--acc);color:#fff;border-color:var(--acc)}
 .meta{font-size:14px;color:var(--mut);margin:2px 0}
 .meta b{color:var(--ink);font-weight:600}
@@ -118,7 +119,7 @@ label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);fo
 .leaflet-popup-content a{font-weight:600}
 .dist{font-weight:700;color:var(--pri);font-size:14px;white-space:nowrap}
 .chk{width:26px;height:26px;accent-color:var(--acc);flex:none}
-.bar{position:sticky;bottom:calc(64px + var(--sab));z-index:10;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)}
+.bar{position:sticky;bottom:calc(64px + var(--sab));z-index:10;background:var(--card);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line)}
 .toast{position:fixed;left:50%;bottom:calc(76px + var(--sab));transform:translateX(-50%);z-index:80;background:#13242a;color:#fff;border-radius:14px;padding:10px 12px 10px 16px;display:none;align-items:center;gap:12px;box-shadow:0 6px 24px #0004;max-width:92vw;font-size:15px}
 .toast.on{display:flex}
 .toast button{background:none;border:0;color:#ffb59c;font-weight:800;min-height:36px}
@@ -140,6 +141,44 @@ details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 aside#up{display:none}
 @media(min-width:1100px){body{padding-right:356px}aside#up{display:block;position:fixed;right:16px;top:calc(var(--sat) + 96px);bottom:16px;width:324px;overflow:auto;background:var(--card);border-radius:18px;padding:14px 14px 18px;z-index:15}aside#up h2{margin:4px 4px 8px}aside#up .row{padding:10px 2px}.tup{display:none}nav.tabs{right:356px}}
 @media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
+
+/* ---- blue/grey theme ---- */
+header.top h1{font-weight:700}
+.card,.goal{border:1px solid var(--line);border-radius:6px;box-shadow:0 1px 2px #0000000d}
+.goal{background:var(--card)}
+h2{font-weight:700;color:var(--ink)}
+.btn{border-radius:4px;background:var(--card);color:var(--pri);border:1px solid #c9d0d8;font-weight:600}
+.btn.pri,.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover,.btn.acc:hover{background:#0a94d3}
+.btn.ghost{background:var(--card);border:1px solid #c9d0d8;color:var(--ink)}
+.btn.danger{border-radius:4px}
+.row .who b{color:var(--pri)}
+.chip{border-radius:20px;min-width:32px;height:22px;font-size:12px}
+.filters button{border-radius:4px;background:var(--card)}
+.filters button.on{background:var(--pri2);border-color:var(--pri2);color:#fff}
+.quick a,.quick button{background:var(--soft);border:1px solid var(--line);border-radius:6px}
+.logs button{border-radius:6px;border:1px solid #c9d0d8;color:var(--pri)}
+.logs button:active{background:var(--acc);border-color:var(--acc);color:#fff}
+.sheet .pane{border-radius:8px 8px 0 0}
+.tag{background:light-dark(#e3f3fc,#14324d);color:light-dark(#0b6aa1,#8fd0ff);border-radius:4px}
+.meter{background:light-dark(#dde1e6,#263447);border-radius:2px;height:10px}.meter div{border-radius:2px}
+#mapwrap{border-radius:6px;border:1px solid var(--line)}
+.gl{border-radius:6px}.gl .gh{background:var(--soft)}
+.chipchk{border-radius:4px;background:var(--card)}
+.toast{border-radius:6px;background:#1b2a3a}
+nav.tabs button.on{color:var(--pri)}
+input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{border-radius:4px;border-color:#c9d0d8}
+@media(min-width:1100px){
+ nav.tabs{top:calc(var(--sat) + 72px);bottom:0;right:auto;width:220px;display:flex;flex-direction:column;border-top:0;border-right:1px solid var(--line);background:light-dark(#f1f2f4,#111b28);padding:8px 0}
+ nav.tabs button{flex-direction:row;justify-content:flex-start;gap:12px;padding:12px 18px;font-size:16px;font-weight:500;color:var(--ink);min-height:50px;border-left:4px solid transparent;border-bottom:1px solid var(--line)}
+ nav.tabs button svg{color:var(--pri)}
+ nav.tabs button.on{background:var(--card);border-left-color:var(--pri2);color:var(--pri)}
+ body{padding-left:220px}
+ header.top{margin-left:-220px;margin-right:-356px;padding-left:24px}
+ main{padding-bottom:40px}
+ aside#up{border-radius:6px;border:1px solid var(--line);background:var(--card)}
+ .bar{bottom:0}
+}
 </style>
 </head>
 <body>
@@ -548,7 +587,7 @@ async function geocode(list){
 
 /* ---------- map ---------- */
 let map,layer,meMk,ME=null,MK={};let ROUTE=[];
-const GC={'A+':'#e8553a','A':'#f0952a','B':'#1b8fa3','C':'#6f7f8c','D':'#a9b4bd'};
+const GC={'A+':'#0f4c81','A':'#1f78c1','B':'#12a7ea','C':'#8593a1','D':'#c3ccd5'};
 function initMap(){
   if(map||!window.L){if(map)setTimeout(()=>map.invalidateSize(),60);if(!window.L)$('#geoprog').textContent='The map needs an internet connection to load.';return}
   map=L.map('map',{zoomControl:false}).setView([49.25,-123.1],11);
