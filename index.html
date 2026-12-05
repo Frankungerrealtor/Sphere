@@ -128,6 +128,8 @@ label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);fo
 details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 .small{font-size:13px;color:var(--mut)}
 .prog{font-size:14px;color:var(--mut);margin:6px 0}
+aside#up{display:none}
+@media(min-width:1100px){body{padding-right:356px}aside#up{display:block;position:fixed;right:16px;top:calc(var(--sat) + 96px);bottom:16px;width:324px;overflow:auto;background:var(--card);border-radius:18px;padding:14px 14px 18px;z-index:15}aside#up h2{margin:4px 4px 8px}aside#up .row{padding:10px 2px}.tup{display:none}nav.tabs{right:356px}}
 @media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
 </style>
 </head>
@@ -153,6 +155,7 @@ details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 <section class="view" id="v-more"></section>
 </main>
 
+<aside id="up" aria-label="Upcoming dates"></aside>
 <nav class="tabs" aria-label="Sections">
   <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8 14l2.5 2.5L16 12"/></svg>Today</button>
   <button data-v="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><circle cx="18" cy="9" r="3"/><path d="M17 15c3 0 5 2 5 5"/></svg>People</button>
@@ -238,6 +241,7 @@ $$('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function render(){
   buildIx();
   $('#sub').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+' · '+S.contacts.length+' in your sphere';
+  renderUp();
   if(VIEW==='today')renderToday();
   if(VIEW==='people')renderPeople();
   if(VIEW==='map')renderMap();
@@ -269,7 +273,7 @@ function renderToday(){
   const due=st_.filter(x=>!x.s.p222&&x.s.due).sort((a,b)=>rank(a.c.grade)-rank(b.c.grade)||b.s.over-a.s.over);
   const btn=(c,ty)=>`<button class="btn sm ${ty==='popby'?'acc':'pri'}" data-log="${esc(c.id)}" data-ty="${ty}">${TT[ty]} ✓</button>`;
   // upcoming dates
-  const soon=upcoming(14);
+  const soon=upcoming(30);
   const month=t.slice(0,7), iovM=S.iov.find(x=>x.month===month);
   const ns=S.contacts.filter(c=>c.sample).length;
   el.innerHTML=`${ns?`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">${ns} sample contacts are loaded.</span><button class="btn sm danger" data-act="unsample">Delete sample contacts</button></div>`:''}
@@ -278,11 +282,12 @@ function renderToday(){
   ${n222.length?`<h2>New contacts: 2-2-2 <small>note in 2 days, call in 2 weeks, meet in 2 months</small></h2><div class="card">${n222.slice(0,12).map(({c,s})=>rowHTML(c,`${['Note','Call','Meet'][s.p222.i]} ${s.p222.due<0?`<span class="tag">${-s.p222.due}d late</span>`:s.p222.due===0?'<span class="tag">due today</span>':'due in '+s.p222.due+'d'}`,btn(c,s.p222.type))).join('')}</div>`:''}
   <h2>Reach out today <small>${due.length?due.length+' due':'all caught up'}</small></h2>
   <div class="card">${due.length?due.slice(0,15).map(({c,s})=>{const ty=suggest(c,s);return rowHTML(c,(s.hasTouch?'Last touch '+ago(s.since):'No touches yet')+' · try a '+TT[ty].toLowerCase(),btn(c,ty))}).join('')+(due.length>15?`<p class="small">${due.length-15} more after these. Clear these first.</p>`:''):'<p class="small" style="margin:4px 0">Nobody is overdue for their grade. A good day for an extra pop-by.</p>'}</div>
-  ${soon.length?`<h2>Coming up <small>next 2 weeks</small></h2><div class="card">${soon.map(x=>rowHTML(x.c,`${esc(x.what)} · ${whenTxt(x)}`,btn(x.c,'note'))).join('')}<button class="btn sm" data-act="godates" style="margin-top:8px">All key dates</button></div>`:''}
+  ${soon.length?`<div class="tup"><h2>Upcoming dates <small>next 30 days</small></h2><div class="card">${soon.map(x=>rowHTML(x.c,`${esc(x.what)} · ${whenTxt(x)}`,btn(x.c,'note'))).join('')}<button class="btn sm" data-act="godates" style="margin-top:8px">All key dates</button></div></div>`:''}
   <h2>This month's item of value</h2>
   <div class="card">${iovM?`<p style="margin:0 0 8px"><b>${esc(iovM.title)}</b></p><p class="small">${iovM.sent?'Logged as sent to '+iovM.sent+' people.':'Not sent yet.'}</p>`:`<p class="small" style="margin-top:0">Nothing set for ${pd(t).toLocaleDateString(undefined,{month:'long'})}. Pick one under More.</p>`}<button class="btn sm" data-act="goiov">Manage items of value</button></div>`;
 }
 
+{const rt=renderToday;renderToday=function(){rt();const el=$('#v-today'),tu=el.querySelector('.tup'),st_=el.querySelector('.stats');if(tu&&st_)st_.after(tu)}}
 let GF='All',SEL=false,SELS=new Set(),SHOWN=[];
 function delContacts(ids){ids=new Set(ids);S.contacts=S.contacts.filter(c=>!ids.has(c.id));S.touches=S.touches.filter(t=>!ids.has(t.cid));save();SELS.clear();render();toast(ids.size+' contact'+(ids.size===1?'':'s')+' deleted')}
 function renderPeople(){
@@ -431,6 +436,8 @@ function exportICS(onlyNew){const all=allDates(),sent=new Set(S.calSent||[]);con
   share('sphere-client-dates-'+TODAY()+'.ics',buildICS(list),'text/calendar');
   S.calSent=[...new Set([...(S.calSent||[]),...list.map(sentKey)])];save();setTimeout(renderDates,300);toast(list.length+' dates in the file. Import it into Google Calendar.')}
 
+function renderUp(){const L=upcoming(30);
+  $('#up').innerHTML=`<h2>Upcoming dates <small>next 30 days</small></h2>`+(L.length?L.map(e=>rowHTML(e.c,`${esc(e.what)} · ${whenTxt(e)}`,`<a class="btn sm" href="${esc(gcalURL(e))}" target="_blank" rel="noopener" aria-label="Add to Google Calendar">+ Cal</a>`)).join(''):'<p class="small" style="margin:4px">No birthdays or anniversaries in the next 30 days. Add dates to contacts to see them here.</p>')+`<button class="btn sm" data-act="godates" style="margin-top:10px">All key dates</button>`}
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
