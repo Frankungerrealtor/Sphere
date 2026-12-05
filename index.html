@@ -820,7 +820,7 @@ function initMap(){
   L.control.zoom({position:'bottomleft'}).addTo(map);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
   layer=L.layerGroup().addTo(map);renderMap();fit();
-  try{if(localStorage.getItem('sphere-locate')==='1'||S.mapSort==='dist')locate(true)}catch(e){}
+  try{if(localStorage.getItem('sphere-locate')==='1'||true)locate(true)}catch(e){}
 }
 function fit(){const pts=S.contacts.filter(c=>c.lat).map(c=>[c.lat,c.lng]);if(ME)pts.push([ME.lat,ME.lng]);if(map&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:14})}
 function km(a,b){const R=6371,r=Math.PI/180,dl=(b.lat-a.lat)*r,dg=(b.lng-a.lng)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
@@ -841,9 +841,9 @@ function renderMap(){
   $('#dueOnly').textContent='Due only: '+(S.dueOnly?'on':'off');
   if(!S.mapV2){S.mapV2=1;S.mapSort='dist';S.mapGrades=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D')}
   const MG=(S.mapGrades||['A+','A','B','C']).filter(g=>g!=='D');
-  $('#mapf').innerHTML=(S.groups.length?`<select id="mapGroup" aria-label="Group" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none"><option value="">All groups</option>${S.groups.map(g=>`<option value="${esc(g.id)}" ${S.mapGroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`:'')+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('')+`<select id="mapSort" aria-label="Sort" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none">${[['dist','Sort: closest'],['grade','Sort: rating'],['group','Sort: group']].map(([v,l])=>`<option value="${v}" ${S.mapSort===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  $('#mapf').innerHTML=(S.groups.length?`<select id="mapGroup" aria-label="Group" style="width:auto;min-height:36px;padding:4px 10px;border-radius:20px;font-size:14px;flex:none"><option value="">All groups</option>${S.groups.map(g=>`<option value="${esc(g.id)}" ${S.mapGroup===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`:'')+GRADES.filter(g=>g!=='D').map(g=>`<button class="${MG.includes(g)?'on':''}" data-mg="${g}">${g}</button>`).join('');
   const mgs=$('#mapGroup');if(mgs)mgs.onchange=()=>{S.mapGroup=mgs.value;save();renderMap();fit()};
-  $('#mapSort').onchange=()=>{S.mapSort=$('#mapSort').value;save();renderMap()};
+  S.mapSort='dist';
   let L_=S.contacts.filter(c=>MG.includes(c.grade)&&(!S.mapGroup||(c.groups||[]).includes(S.mapGroup))).map(c=>({c,s:st(c)}));
   if(S.dueOnly)L_=L_.filter(x=>x.s.due||x.s.p222);
   const placed=L_.filter(x=>x.c.lat);
