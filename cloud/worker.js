@@ -99,7 +99,7 @@ export class Store extends DurableObject {
     // Columns added when Sphere became a multi-customer service. Older stores get them here.
     const cols = new Set(this.sql.exec('PRAGMA table_info(users)').toArray().map(c => c.name));
     for (const [c, def] of [['role', "TEXT DEFAULT 'customer'"], ['status', "TEXT DEFAULT 'active'"], ['trial_ends', "TEXT DEFAULT ''"], ['must_change', 'INTEGER DEFAULT 0'], ['name', "TEXT DEFAULT ''"], ['last_seen', 'INTEGER DEFAULT 0'],
-      ['stripe_customer', "TEXT DEFAULT ''"], ['stripe_sub', "TEXT DEFAULT ''"], ['paid_through', "TEXT DEFAULT ''"]])
+      ['stripe_customer', "TEXT DEFAULT ''"], ['stripe_sub', "TEXT DEFAULT ''"], ['paid_through', "TEXT DEFAULT ''"], ['last_export', 'INTEGER DEFAULT 0']])
       if (!cols.has(c)) this.sql.exec(`ALTER TABLE users ADD COLUMN ${c} ${def}`);
     // The earliest account is the owner if none is marked yet (stores made before owners existed).
     if (!this.one("SELECT email FROM users WHERE role='owner'")) {
@@ -295,6 +295,9 @@ export class Store extends DurableObject {
 
     if (path === 'me') return json(this.info(me));
 
+    // The app tells us when someone downloads a backup or CSV, so the owner can check before deleting an account.
+    if (path === 'exported' && b) { this.sql.exec('UPDATE users SET last_export=? WHERE email=?', Date.now(), me.email); return json({ ok: true }); }
+
     if (path === 'logout') {
       const t = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
       this.sql.exec('DELETE FROM sessions WHERE token=?', await sha(t));
@@ -361,12 +364,12 @@ export class Store extends DurableObject {
       if (me.role !== 'owner') return err('Only the owner can do that.', 403);
       const a = path.slice(6);
       if (a === 'customers') {
-        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,u.stripe_customer,u.stripe_sub,u.paid_through,v.updated,LENGTH(v.data) size,
+        const rows = this.sql.exec(`SELECT u.email,u.name,u.status,u.trial_ends,u.must_change,u.created,u.last_seen,u.role,u.stripe_customer,u.stripe_sub,u.paid_through,u.last_export,v.updated,LENGTH(v.data) size,
           (SELECT amount||' on '||date(at/1000,'unixepoch') FROM payments p WHERE p.email=u.email ORDER BY at DESC LIMIT 1) lastpay
           FROM users u LEFT JOIN vaults v ON v.email=u.email WHERE u.role!='owner' ORDER BY u.created`).toArray();
         return json({ customers: rows.map(r => ({ email: r.email, name: r.name || '', status: r.status, effective: effective(r), trialEnds: r.trial_ends || '',
           mustChange: !!r.must_change, created: r.created, lastSeen: r.last_seen || 0, saved: r.updated || 0, size: r.size || 0,
-          card: !!r.stripe_sub && r.stripe_sub !== 'ended', hasCard: !!r.stripe_customer, paidThrough: r.paid_through || '', lastPay: r.lastpay || '' })), support: this.support(), cardOn: this.cardOn(), mailOn: this.mailOn() });
+          card: !!r.stripe_sub && r.stripe_sub !== 'ended', hasCard: !!r.stripe_customer, paidThrough: r.paid_through || '', lastPay: r.lastpay || '', lastExport: r.last_export || 0 })), support: this.support(), cardOn: this.cardOn(), mailOn: this.mailOn() });
       }
       if (!b) return err('Bad request.');
       const email = String(b.email || '').trim().toLowerCase();
