@@ -7,6 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 const MAX_VAULT = 8 * 1024 * 1024; // characters of base64 ciphertext
 const SESSION_DAYS = 90;
 const EMAIL_RE = /^[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}$/i;
+const USER_RE = /^(?:[^\s@<>",;]+@[^\s@<>",;]+\.[a-z]{2,}|[a-z0-9._-]{2,40})$/i;
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -102,7 +103,7 @@ export class Store extends DurableObject {
 
     if (path === 'signup' && b) {
       const email = String(b.email || '').trim().toLowerCase();
-      if (!EMAIL_RE.test(email) || email.length > 120) return err('Enter a real email address.');
+      if (!USER_RE.test(email) || email.length > 120) return err('Use an email address, or 2 to 40 letters or numbers with no spaces.');
       if (!/^[0-9a-f]{32}$/.test(String(b.salt)) || !/^[0-9a-f]{64}$/.test(String(b.auth))) return err('Bad request.');
       if (this.limited('signup:' + ip, 10, 60)) return err('Too many tries. Wait an hour.', 429);
       this.hit('signup:' + ip, 60);

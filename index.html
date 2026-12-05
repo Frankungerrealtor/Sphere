@@ -30,6 +30,7 @@
 --gAp:#0f4c81;--gA:#1f78c1;--gB:#12a7ea;--gC:#8593a1;--gD:#c3ccd5;
 --sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -73,7 +74,7 @@ h2 small{font-weight:500;color:var(--mut);font-size:14px;margin-left:6px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .empty{text-align:center;padding:26px 16px;color:var(--mut)}
 .empty .btns{justify-content:center;margin-top:14px}
-input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
+input[type=text],input[type=tel],input[type=email],input[type=password],input[type=date],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
 textarea{min-height:80px;resize:vertical}
 label.f{display:block;margin-bottom:12px;font-size:14px;font-weight:600;color:var(--mut)}
 label.f input,label.f select,label.f textarea{margin-top:4px;color:var(--ink);font-weight:400}
@@ -181,7 +182,7 @@ h2{font-weight:700;color:var(--ink)}
 .chipchk{border-radius:4px;background:var(--card)}
 .toast{border-radius:6px;background:#1b2a3a}
 nav.tabs button.on{color:var(--pri)}
-input[type=text],input[type=tel],input[type=email],input[type=date],input[type=number],input[type=search],select,textarea{border-radius:4px;border-color:#c9d0d8}
+input[type=text],input[type=tel],input[type=email],input[type=password],input[type=date],input[type=number],input[type=search],select,textarea{border-radius:4px;border-color:#c9d0d8}
 @media(min-width:1100px){
  nav.tabs{top:calc(var(--sat) + 72px);bottom:0;right:auto;width:220px;display:flex;flex-direction:column;border-top:0;border-right:1px solid var(--line);background:light-dark(#f1f2f4,#111b28);padding:8px 0}
  nav.tabs button{flex-direction:row;justify-content:flex-start;gap:12px;padding:12px 18px;font-size:16px;font-weight:500;color:var(--ink);min-height:50px;border-left:4px solid transparent;border-bottom:1px solid var(--line)}
@@ -235,10 +236,10 @@ input[type=text],input[type=tel],input[type=email],input[type=date],input[type=n
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="pane" id="pane"></div></div>
 <div id="gate" hidden><div class="gbox"><div class="glogo"><img src="icon-192.png" alt="" width="56" height="56"><b>Sphere</b></div>
 <h2 id="gt" style="margin:6px 0 4px">Sign in</h2><p class="small" id="gsub" style="margin:0 0 14px">Your contacts, synced and locked with your password.</p>
-<form id="gform2"><label class="f">Email<input type="email" id="gem" autocomplete="username" required></label>
+<form id="gform2"><label class="f">Email or username<input type="text" id="gem" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label class="f">Password<input type="password" id="gpw" autocomplete="current-password" required minlength="8"></label>
 <label class="f" id="gpw2l" hidden>Password again<input type="password" id="gpw2" autocomplete="new-password"></label>
-<label class="f" id="ginvl" hidden>Invite code<input type="text" id="ginv" autocomplete="off"></label>
+<label class="f" id="ginvl" hidden>Invite code <span style="font-weight:400">(only if someone invited you)</span><input type="text" id="ginv" autocomplete="off"></label>
 <p class="small" id="gerr" style="color:#d23b2a;min-height:1.2em;margin:0 0 8px"></p>
 <button class="btn pri" type="submit" id="gbtn" style="width:100%">Sign in</button></form>
 <p class="small" style="margin:14px 0 0;text-align:center"><a href="#" id="gswap">New here? Create an account</a></p>
