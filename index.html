@@ -131,6 +131,12 @@ details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 .prog{font-size:14px;color:var(--mut);margin:6px 0}
 .chipchk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;min-height:36px}.chipchk input{width:18px;height:18px;accent-color:var(--acc)}
 .bar[hidden]{display:none}
+nav.tabs button.deskonly{display:none}@media(min-width:1100px){nav.tabs button.deskonly{display:flex}}
+.mt{width:100%;border-collapse:collapse;font-size:15px;background:var(--card)}.mt th{text-align:left;font-size:14px;color:var(--pri);font-weight:700;padding:10px 10px;background:var(--soft);border-bottom:1px solid var(--line);white-space:nowrap}.mt th button{border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer}
+.mt td{padding:7px 10px;border-bottom:1px solid var(--line)}.mt td a{color:var(--pri);text-decoration:none;font-weight:600}
+.fn-m{display:none}@media(max-width:600px){.mt th:first-child,.mt td:first-child{display:none}.fn-m{display:inline}.mt td,.mt th{padding:6px 4px}.rk{gap:3px}.rk button{min-width:29px;height:34px;padding:0 3px}}
+html{overflow-x:clip}
+.rk{display:flex;gap:4px;flex-wrap:nowrap}.rk button{min-width:34px;height:32px;border:1px solid var(--acc);background:var(--card);color:var(--acc);border-radius:3px;font-size:13px;font-weight:600;padding:0 6px}.rk button.on{background:var(--acc);color:#fff}.rk button.del{border-color:#c9d0d8;color:var(--mut)}.rk button.del:hover{color:#d23b2a;border-color:#d23b2a}
 .gt{width:100%;border-collapse:collapse;font-size:15px}.gt th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}.gt td{padding:8px 6px;border-bottom:1px solid var(--line)}.gt td.n,.gt th.n{text-align:center}.gt a{font-weight:600;color:var(--pri);text-decoration:none}
 .ib{border:0;background:none;color:var(--pri);width:40px;height:40px;border-radius:10px;font-size:22px;line-height:1}.ib:hover{background:var(--card)}.ib.rm{color:#d23b2a}
 .ge{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:640px){.ge{grid-template-columns:minmax(0,1fr)}}
@@ -200,6 +206,7 @@ input[type=text],input[type=tel],input[type=email],input[type=date],input[type=n
   <div id="near"></div>
   <div class="bar" id="routebar" hidden><button class="btn acc" id="routeG">Route all in Google Maps</button><button class="btn" id="routeA">Next stop in Apple Maps</button><button class="btn ghost" id="routeClr">Clear</button></div>
 </section>
+<section class="view" id="v-manage"></section>
 <section class="view" id="v-groups"></section>
 <section class="view" id="v-dates"></section>
 <section class="view" id="v-more"></section>
@@ -210,6 +217,7 @@ input[type=text],input[type=tel],input[type=email],input[type=date],input[type=n
 <nav class="tabs" aria-label="Sections">
   <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8 14l2.5 2.5L16 12"/></svg>Today</button>
   <button data-v="people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><circle cx="18" cy="9" r="3"/><path d="M17 15c3 0 5 2 5 5"/></svg>People</button>
+  <button data-v="manage" class="deskonly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M4 12h10M4 18h10"/><path d="M18 4v16M15 7l3-3 3 3M15 17l3 3 3-3"/></svg>Manage relationships</button>
   <button data-v="groups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Groups</button>
   <button data-v="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Pop-bys</button>
   <button data-v="dates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M3 15h18M12 10v11M12 10C9 10 6.5 8.5 7.5 6.5S11 6 12 10zM12 10c3 0 5.5-1.5 4.5-3.5S13 6 12 10z"/></svg>Dates</button>
@@ -286,7 +294,7 @@ function logTouch(cid,type,memo,date){
 
 /* ---------- views ---------- */
 let VIEW='today';
-const TITLES={today:'Today',people:'People',groups:'My groups',map:'Pop-bys',dates:'Key dates',more:'More'};
+const TITLES={today:'Today',people:'People',manage:'Manage relationships',groups:'My groups',map:'Pop-bys',dates:'Key dates',more:'More'};
 function show(v){VIEW=v;$$('nav.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));$$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$('#title').textContent=TITLES[v];render();if(v==='map')initMap();window.scrollTo(0,0)}
 $$('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 
@@ -299,6 +307,7 @@ function render(){
   if(VIEW==='map')renderMap();
   if(VIEW==='more')renderMore();
   if(VIEW==='dates')renderDates();
+  if(VIEW==='manage')renderManage();
   if(VIEW==='groups'&&!sheet.classList.contains('on'))groupsTable();
 }
 
@@ -356,7 +365,7 @@ function renderPeople(){
   L.sort((a,b)=>(a.c.last||a.c.first||'').localeCompare(b.c.last||b.c.first||'')||(a.c.first||'').localeCompare(b.c.first||''));
   SHOWN=L.map(x=>x.c.id);SELS=new Set([...SELS].filter(id=>S.contacts.some(c=>c.id===id)));
   const bar=SEL?`<div class="bar" style="margin-bottom:10px"><button class="btn sm" data-act="selall">${SHOWN.every(id=>SELS.has(id))&&SHOWN.length?'Unselect all':'Select all '+SHOWN.length}</button><button class="btn sm" data-act="selgroup">Add to group</button><button class="btn sm danger" data-act="seldel" ${SELS.size?'':'disabled'}>Delete ${SELS.size}</button><button class="btn sm ghost" data-act="selcancel">Done</button></div>`:'';
-  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button>':''}</div>`+bar+
+  $('#plist').innerHTML=`<div class="btns" style="margin:6px 0 10px"><button class="btn pri" data-act="add">Add contact</button><button class="btn" data-act="import">Import</button>${S.contacts.length&&!SEL?'<button class="btn ghost" data-act="sel">Select</button><button class="btn ghost" data-act="manage">Manage relationships</button>':''}</div>`+bar+
    (S.contacts.length?`<div class="card">${L.map(({c,s})=>rowHTML(c,esc(c.address||c.phone||c.email||'')+(s.p222?' <span class="tag">2-2-2</span>':s.due?' <span class="tag">due</span>':''),SEL?`<input type="checkbox" class="chk" data-sel="${esc(c.id)}" ${SELS.has(c.id)?'checked':''} aria-label="Select">`:'')).join('')||'<p class="small">No matches.</p>'}</div>`:emptyHTML());
 }
 $('#q').oninput=renderPeople;
@@ -608,6 +617,23 @@ async function gPickCal(){try{const r=await gApi('users/me/calendarList?minAcces
   openSheet(`<div class="hd"><h3>Which calendar?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><div class="card">${items.map(c=>`<div class="row"><div class="who"><b>${esc(c.summary)}</b>${def&&def.id===c.id?'<span>Suggested</span>':''}</div><button class="btn sm ${def&&def.id===c.id?'pri':''}" data-gcal="${esc(c.id)}" data-gname="${esc(c.summary)}">Use this</button></div>`).join('')}</div>`);
   pane.onclick=ev=>{const b=ev.target.closest('[data-gcal]');if(!b)return;S.gcal.calId=b.dataset.gcal;S.gcal.calName=b.dataset.gname;save();closeSheet();render();toast('Connected to '+S.gcal.calName+'. + Cal now adds in one tap.')}}
   catch(er){toast('Could not connect: '+er.message)}}
+/* ---------- manage relationships ---------- */
+let MQ='',MS={k:'last',d:1},MGF='';
+function renderManage(){const el=$('#v-manage');
+  if(!el.querySelector('#mq')){el.innerHTML=`<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input type="search" id="mq" placeholder="Search names" style="flex:1;min-width:180px;width:auto"><select id="mgf" style="width:auto;flex:none"><option value="">All rankings</option>${GRADES.map(g=>`<option>${g}</option>`).join('')}</select></div><p class="small" id="mcount" style="margin:0 0 8px"></p><div class="scroll"><table class="mt"><thead><tr><th><button data-ms="first">First name</button></th><th><button data-ms="last">Last name</button></th><th>Ranking</th></tr></thead><tbody id="mbody"></tbody></table></div></div>`;
+    $('#mq').oninput=e=>{MQ=e.target.value;drawM()};$('#mgf').onchange=e=>{MGF=e.target.value;drawM()};
+    el.onclick=e=>{const sb=e.target.closest('[data-ms]');if(sb){const k=sb.dataset.ms;MS=MS.k===k?{k,d:-MS.d}:{k,d:1};drawM();return}
+      const rb=e.target.closest('[data-rk]');if(rb){const c=S.contacts.find(x=>x.id===rb.dataset.id);if(!c)return;const g=rb.dataset.rk;if(c.grade===g)return;c.grade=g;c.gradeEdited=true;save();rb.parentElement.querySelectorAll('[data-rk]').forEach(b=>b.classList.toggle('on',b.dataset.rk===g));renderUp();return}
+      const db=e.target.closest('[data-mdel]');if(db){const c=S.contacts.find(x=>x.id===db.dataset.mdel);if(!c)return;const t=S.touches.filter(x=>x.cid===c.id),i=S.contacts.indexOf(c);
+        S.contacts.splice(i,1);S.touches=S.touches.filter(x=>x.cid!==c.id);S.contacts.forEach(x=>{if(x.spouseId===c.id)delete x.spouseId});save();db.closest('tr').remove();renderUp();
+        toast(name(c)+' deleted',()=>{S.contacts.splice(i,0,c);S.touches.push(...t);save();drawM();renderUp()})}}}
+  $('#mq').value=MQ;$('#mgf').value=MGF;drawM()}
+function drawM(){const q=MQ.trim().toLowerCase();
+  let L=S.contacts.filter(c=>(!MGF||c.grade===MGF)&&(!q||[c.first,c.last,c.spouse].join(' ').toLowerCase().includes(q)));
+  const k=MS.k,o=k==='first'?'last':'first';L.sort((a,b)=>MS.d*((a[k]||'').localeCompare(b[k]||'')||(a[o]||'').localeCompare(b[o]||'')));
+  $$('#v-manage [data-ms]').forEach(b=>b.textContent=(b.dataset.ms==='first'?'First name':'Last name')+(MS.k===b.dataset.ms?(MS.d>0?' ▲':' ▼'):''));
+  $('#mcount').textContent=L.length+' of '+S.contacts.length+' relationships';
+  $('#mbody').innerHTML=L.map(c=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.first||'')}</a></td><td><a href="#" data-open="${esc(c.id)}"><span class="fn-m">${esc(c.first||'')} </span>${esc(c.last||'')}</a></td><td><div class="rk">${GRADES.map(g=>`<button class="${c.grade===g?'on':''}" data-rk="${g}" data-id="${esc(c.id)}" aria-label="Rank ${g}">${g}</button>`).join('')}<button class="del" data-mdel="${esc(c.id)}" aria-label="Delete ${esc(name(c))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div></td></tr>`).join('')||'<tr><td colspan="3" class="small">No matches.</td></tr>'}
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
@@ -737,6 +763,7 @@ document.addEventListener('click',e=>{
   if(k==='goiov')show('more');
   if(k==='godates')show('dates');
   if(k==='groups')show('groups');
+  if(k==='manage')show('manage');
   if(k==='selgroup'){if(!SELS.size){toast('Tick some contacts first');}else groupsSheet(true)}
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
