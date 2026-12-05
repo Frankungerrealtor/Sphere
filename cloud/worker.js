@@ -65,6 +65,9 @@ export default {
     if (url.pathname === '/stripe/webhook' && req.method === 'POST') return env.STORE.get(env.STORE.idFromName('main')).fetch(req);
     // Server code and setup notes are not part of the app.
     if (/^\/(cloud|deploy)\/|^\/(wrangler\.jsonc|SETUP\.md|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
+    // Frank's own Sphere manages customers from the shared admin console on his Deal Manager, so its old
+    // /admin page sends him there. Copies made for others (deploy/build.mjs) don't set ADMIN_URL and keep /admin.
+    if (env.ADMIN_URL && /^\/admin(\.html)?\/?$/.test(url.pathname)) return Response.redirect(env.ADMIN_URL, 302);
     return env.ASSETS.fetch(req);
   }
 };
