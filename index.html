@@ -130,6 +130,13 @@ details.card summary{font-weight:700;cursor:pointer;min-height:28px}
 .prog{font-size:14px;color:var(--mut);margin:6px 0}
 .chipchk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;font-weight:600;min-height:36px}.chipchk input{width:18px;height:18px;accent-color:var(--acc)}
 .bar[hidden]{display:none}
+.gt{width:100%;border-collapse:collapse;font-size:15px}.gt th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}.gt td{padding:8px 6px;border-bottom:1px solid var(--line)}.gt td.n,.gt th.n{text-align:center}.gt a{font-weight:600;color:var(--pri);text-decoration:none}
+.ib{border:0;background:none;color:var(--pri);width:40px;height:40px;border-radius:10px;font-size:22px;line-height:1}.ib:hover{background:var(--card)}.ib.rm{color:#d23b2a}
+.ge{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}@media(max-width:640px){.ge{grid-template-columns:minmax(0,1fr)}}
+.gl{border:1px solid var(--line);border-radius:14px;overflow:hidden}.gl .gh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--card);font-weight:700}.gl .gh span{flex:1}
+.gl ul{list-style:none;margin:0;padding:0;max-height:52vh;overflow:auto}.gl li{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px}.gl li:nth-child(even){background:var(--card)}.gl li .nm{flex:1}.gl li .nm small{display:block;color:var(--mut);font-size:12px}
+#print{display:none}
+@media print{body>*:not(#print){display:none!important}#print{display:block;color:#000;font:12pt/1.4 Figtree,system-ui,sans-serif}#print table{width:100%;border-collapse:collapse}#print td,#print th{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:top}body{padding:0!important;background:#fff}}
 aside#up{display:none}
 @media(min-width:1100px){body{padding-right:356px}aside#up{display:block;position:fixed;right:16px;top:calc(var(--sat) + 96px);bottom:16px;width:324px;overflow:auto;background:var(--card);border-radius:18px;padding:14px 14px 18px;z-index:15}aside#up h2{margin:4px 4px 8px}aside#up .row{padding:10px 2px}.tup{display:none}nav.tabs{right:356px}}
 @media(max-width:420px){.ideas{columns:1}.goal b{font-size:26px}}
@@ -158,6 +165,7 @@ aside#up{display:none}
 <section class="view" id="v-more"></section>
 </main>
 
+<div id="print"></div>
 <aside id="up" aria-label="Upcoming dates"></aside>
 <nav class="tabs" aria-label="Sections">
   <button data-v="today" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4M8 14l2.5 2.5L16 12"/></svg>Today</button>
@@ -313,7 +321,7 @@ $('#q').oninput=renderPeople;
 
 /* ---------- contact sheet ---------- */
 const sheet=$('#sheet'),pane=$('#pane');
-function openSheet(h){pane.innerHTML=h;sheet.classList.add('on');pane.scrollTop=0;document.body.style.overflow='hidden'}
+function openSheet(h){pane.onclick=null;pane.style.maxWidth='';pane.innerHTML=h;sheet.classList.add('on');pane.scrollTop=0;document.body.style.overflow='hidden'}
 function closeSheet(){sheet.classList.remove('on');document.body.style.overflow=''}
 sheet.onclick=e=>{if(e.target===sheet)closeSheet()};
 const ic={call:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>',text:'<path d="M4 4h16v12H8l-4 4z"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',dir:'<path d="M12 2 4 21l8-4 8 4z"/>'};
@@ -463,9 +471,64 @@ function groupsSheet(pick){const cnt=id=>S.contacts.filter(c=>(c.groups||[]).inc
   ${pick?'':'<p class="small">Deleting a group keeps its contacts. To add many people at once, use Select on the People tab.</p>'}`);
   $('#gadd').onclick=()=>{const n=$('#gname').value.trim();if(!n)return;newGroup(n);render();groupsSheet(pick)};
   pane.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.gpick){const gid=b.dataset.gpick;let n=0;for(const id of SELS){const c=S.contacts.find(x=>x.id===id);if(c){c.groups=c.groups||[];if(!c.groups.includes(gid)){c.groups.push(gid);n++}}}save();SEL=false;SELS.clear();closeSheet();pane.onclick=null;render();toast(n+' added to '+S.groups.find(g=>g.id===gid).name)}
+    if(b.dataset.gpick){const gid=b.dataset.gpick;let n=0;for(const id of SELS){const c=S.contacts.find(x=>x.id===id);if(c)n+=addToGroup(c,gid).length}save();SEL=false;SELS.clear();closeSheet();pane.onclick=null;render();toast(n+' added to '+S.groups.find(g=>g.id===gid).name)}
     if(b.dataset.gdel){const gid=b.dataset.gdel;S.groups=S.groups.filter(g=>g.id!==gid);S.contacts.forEach(c=>{if(c.groups)c.groups=c.groups.filter(x=>x!==gid)});if(S.mapGroup===gid)S.mapGroup='';if(GF==='g:'+gid)GF='All';save();render();groupsSheet(pick)}
     if(b.dataset.gren){const g=S.groups.find(x=>x.id===b.dataset.gren);const row=b.closest('.row');row.innerHTML=`<input type="text" value="${esc(g.name)}" id="rn"><button class="btn sm pri" id="rnok">Save</button>`;$('#rn').focus();$('#rnok').onclick=ev=>{ev.stopPropagation();const v=$('#rn').value.trim();if(v)g.name=v;save();render();groupsSheet(pick)}}}}
+/* ---------- groups table & editor ---------- */
+const inG=(c,gid)=>(c.groups||[]).includes(gid);
+const sortN=(a,b)=>(a.last||a.first||'').localeCompare(b.last||b.first||'')||(a.first||'').localeCompare(b.first||'');
+function spouseOf(c){if(c.spouseId){const sp=S.contacts.find(x=>x.id===c.spouseId);if(sp)return sp}
+  if(c.spouse){const f=c.spouse.trim().split(/\s+/)[0].toLowerCase();const sp=S.contacts.find(x=>x.id!==c.id&&(x.first||'').toLowerCase()===f&&((x.last&&x.last===c.last)||(x.address&&x.address===c.address)));if(sp){c.spouseId=sp.id;if(!sp.spouseId)sp.spouseId=c.id;if(!sp.spouse)sp.spouse=c.first;return sp}}return null}
+function addToGroup(c,gid){const added=[];for(const x of [c,spouseOf(c)]){if(x&&!inG(x,gid)){x.groups=[...(x.groups||[]),gid];added.push(x)}}return added}
+function groupsTable(){
+  const cnt=id=>S.contacts.filter(c=>inG(c,id)).length;
+  openSheet(`<div class="hd"><h3>My groups</h3><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:12px"><input type="text" id="gname" placeholder="New group name" style="flex:1;width:auto"><button class="btn pri" id="gadd" style="flex:none">Create</button></div>
+  ${S.groups.length?`<div class="scroll"><table class="gt"><thead><tr><th>Group</th><th class="n">Add</th><th class="n">People</th><th class="n">Print</th><th class="n">Export</th><th></th></tr></thead><tbody>${S.groups.map(g=>`<tr><td><a href="#" data-gopen="${esc(g.id)}">${esc(g.name)}</a></td><td class="n"><button class="ib" data-gopen="${esc(g.id)}" aria-label="Add people to ${esc(g.name)}">+</button></td><td class="n">${cnt(g.id)}</td><td class="n"><button class="ib" data-gprint="${esc(g.id)}" aria-label="Print ${esc(g.name)}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/></svg></button></td><td class="n"><input type="checkbox" class="chk" data-gexp="${esc(g.id)}" aria-label="Export ${esc(g.name)}"></td><td><button class="btn sm ghost" data-gren="${esc(g.id)}">Rename</button> <button class="btn sm danger" data-gdel="${esc(g.id)}">Delete</button></td></tr>`).join('')}</tbody></table></div>
+  <div class="btns" style="margin-top:12px"><button class="btn" id="gexpgo">Export ticked groups (CSV)</button></div>`:'<p class="small">No groups yet. Create one above.</p>'}
+  <p class="small">Adding someone to a group adds their spouse too. Deleting a group keeps its people.</p>`);
+  const create=()=>{const n=$('#gname').value.trim();if(!n)return;const g=newGroup(n);render();groupEditor(g.id)};
+  $('#gadd').onclick=create;$('#gname').onkeydown=e=>{if(e.key==='Enter')create()};
+  const ex=$('#gexpgo');if(ex)ex.onclick=()=>{const ids=$$('[data-gexp]:checked').map(x=>x.dataset.gexp);if(!ids.length){toast('Tick the Export box on at least one group');return}exportGroups(ids)};
+  pane.onclick=e=>{const b=e.target.closest('[data-gopen],[data-gprint],[data-gdel],[data-gren]');if(!b)return;e.preventDefault();
+    if(b.dataset.gopen)groupEditor(b.dataset.gopen);
+    else if(b.dataset.gprint)printGroup(b.dataset.gprint);
+    else if(b.dataset.gdel){const g=S.groups.find(x=>x.id===b.dataset.gdel);ask('Delete the group "'+g.name+'"? The people in it stay in Sphere.','Delete group',()=>{S.groups=S.groups.filter(x=>x.id!==g.id);S.contacts.forEach(c=>{if(c.groups)c.groups=c.groups.filter(x=>x!==g.id)});if(S.mapGroup===g.id)S.mapGroup='';if(GF==='g:'+g.id)GF='All';save();render();setTimeout(groupsTable,50)})}
+    else if(b.dataset.gren){const g=S.groups.find(x=>x.id===b.dataset.gren);const td=b.closest('tr').firstElementChild;td.innerHTML=`<input type="text" id="rn" value="${esc(g.name)}">`;const i=$('#rn');i.focus();const done=()=>{const v=i.value.trim();if(v)g.name=v;save();render();groupsTable()};i.onkeydown=ev=>{if(ev.key==='Enter')done()};i.onblur=done}};
+}
+let GQL='',GQR='';
+function groupEditor(gid){
+  const g=S.groups.find(x=>x.id===gid);if(!g)return;
+  const lbl=c=>`<span class="nm">${esc(name(c))}${c.spouse?`<small>${c.spouseId?'linked to ':'with '}${esc(c.spouseId?name(S.contacts.find(x=>x.id===c.spouseId)||{first:c.spouse}):c.spouse)}</small>`:''}</span>`;
+  const draw=()=>{
+    const m=t=>q=>!q||[c=>c.first,c=>c.last,c=>c.spouse,c=>c.address].some(f=>(f(t)||'').toLowerCase().includes(q.toLowerCase()));
+    const out=S.contacts.filter(c=>!inG(c,gid)).sort(sortN),inn=S.contacts.filter(c=>inG(c,gid)).sort(sortN);
+    const L=out.filter(c=>m(c)(GQL)),R=inn.filter(c=>m(c)(GQR));
+    $('#gel').innerHTML=L.slice(0,400).map(c=>`<li>${lbl(c)}<button class="ib" data-gin="${esc(c.id)}" aria-label="Add ${esc(name(c))}">+</button></li>`).join('')||'<li class="small" style="padding:12px">Nobody to add.</li>';
+    $('#ger').innerHTML=R.map(c=>`<li>${lbl(c)}<button class="ib rm" data-gout="${esc(c.id)}" aria-label="Remove ${esc(name(c))}">×</button></li>`).join('')||'<li class="small" style="padding:12px">No one in this group yet. Tap + on the left.</li>';
+    $('#gelc').textContent=`Contacts (${out.length})`;$('#gerc').textContent=`In ${g.name} (${inn.length})`;
+    $('#geall').textContent=GQL?`Add all ${L.length} shown`:`Add all ${out.length}`;$('#geall').disabled=!L.length;
+  };
+  openSheet(`<div class="hd"><h3>${esc(g.name)}</h3><button class="btn sm ghost" id="geback">All groups</button><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <div class="ge"><div><input type="search" id="gqL" placeholder="Search contacts" value="${esc(GQL)}" style="margin-bottom:8px"><div class="gl"><div class="gh"><span id="gelc"></span><button class="btn sm" id="geall"></button></div><ul id="gel"></ul></div></div>
+  <div><input type="search" id="gqR" placeholder="Search this group" value="${esc(GQR)}" style="margin-bottom:8px"><div class="gl"><div class="gh"><span id="gerc"></span><button class="btn sm ghost" id="geprint">Print</button></div><ul id="ger"></ul></div></div></div>
+  <p class="small">Tapping + adds the person and their spouse.</p>`);
+  pane.style.maxWidth='1040px';
+  draw();
+  $('#gqL').oninput=e=>{GQL=e.target.value;draw()};$('#gqR').oninput=e=>{GQR=e.target.value;draw()};
+  $('#geback').onclick=()=>{pane.style.maxWidth='';groupsTable()};$('#geprint').onclick=()=>printGroup(gid);
+  $('#geall').onclick=()=>{const L=S.contacts.filter(c=>!inG(c,gid)&&(!GQL||[c.first,c.last,c.spouse,c.address].some(v=>(v||'').toLowerCase().includes(GQL.toLowerCase()))));let n=0;for(const c of L)n+=addToGroup(c,gid).length;save();draw();render();toast(n+' added to '+g.name)};
+  pane.onclick=e=>{const a=e.target.closest('[data-gin]'),r=e.target.closest('[data-gout]');
+    if(a){const c=S.contacts.find(x=>x.id===a.dataset.gin);const ad=addToGroup(c,gid);save();draw();render();toast(ad.map(name).join(' and ')+' added',()=>{ad.forEach(x=>x.groups=x.groups.filter(y=>y!==gid));save();draw();render()})}
+    if(r){const c=S.contacts.find(x=>x.id===r.dataset.gout);c.groups=c.groups.filter(y=>y!==gid);save();draw();render();toast(name(c)+' removed',()=>{c.groups.push(gid);save();draw();render()})}};
+}
+function groupRows(ids){return S.contacts.filter(c=>ids.some(id=>inG(c,id))).sort(sortN)}
+function printGroup(gid){const g=S.groups.find(x=>x.id===gid);const L=groupRows([gid]);
+  $('#print').innerHTML=`<h2>${esc(g.name)} · ${L.length} people</h2><p>${esc(new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}))}</p><table><thead><tr><th>Name</th><th>Spouse</th><th>Grade</th><th>Address</th><th>Phone</th><th>Email</th></tr></thead><tbody>${L.map(c=>`<tr><td>${esc(name(c))}</td><td>${esc(c.spouse||'')}</td><td>${esc(c.grade||'')}</td><td>${esc(c.address||'')}</td><td>${esc(c.phone||'')}</td><td>${esc(c.email||'')}</td></tr>`).join('')}</tbody></table>`;
+  try{window.print()}catch(e){toast('Printing is not available here')}}
+function exportGroups(ids){const H=['Group','First Name','Last Name','Spouse','Grade','Phone','Email','Address'];const rows=[];
+  for(const id of ids){const g=S.groups.find(x=>x.id===id);for(const c of groupRows([id]))rows.push([g.name,c.first,c.last,c.spouse,c.grade,c.phone,c.email,c.address].map(csvq).join(','))}
+  share('sphere-groups-'+TODAY()+'.csv',[H.join(','),...rows].join('\n'),'text/csv')}
 /* ---------- confirm ---------- */
 function ask(msg,yes,fn){openSheet(`<div class="hd"><h3>Are you sure?</h3><button class="x" data-act="close" aria-label="Close">×</button></div><p>${esc(msg)}</p><div class="btns"><button class="btn danger" id="yes">${esc(yes)}</button><button class="btn" data-act="close">Cancel</button></div>`);$('#yes').onclick=()=>{fn();closeSheet()}}
 
@@ -588,7 +651,7 @@ document.addEventListener('click',e=>{
   if(k==='sample')loadSample();
   if(k==='goiov')show('more');
   if(k==='godates')show('dates');
-  if(k==='groups')groupsSheet(false);
+  if(k==='groups')groupsTable();
   if(k==='selgroup'){if(!SELS.size){toast('Tick some contacts first');}else groupsSheet(true)}
   if(k==='sel'){SEL=true;SELS.clear();renderPeople()}
   if(k==='selcancel'){SEL=false;SELS.clear();renderPeople()}
