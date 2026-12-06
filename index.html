@@ -889,12 +889,12 @@ const SYNC=window.SYNC=(()=>{
       $('#gbtn').disabled=true;$('#gbtn').textContent=mode==='in'?'Signing in…':mode==='set'?'Saving…':'Creating…';
       try{if(mode==='in'){const {j:pj}=await call('prelogin',{method:'POST',body:JSON.stringify({email})});const d=await derive(pw,pj.salt);
           const code=$('#gcodel').hidden?'':$('#gcode').value.trim();
-          const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth,...(code?{code}:{})})});if(j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Sign-in failed');
+          const {r,j}=await call('login',{method:'POST',body:JSON.stringify({email,auth:d.auth,...(code?{code}:{})})});if(!r.ok&&j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Sign-in failed');
           if(j.mustChange){temp={email:j.email,token:j.token,auth:d.auth,info:j,pw};$('#gpw2').value='';setMode('set');return}
           await afterLogin(j.email,j.token,d.raw,false,j)}
         else if(mode==='reset'){const salt=hx(crypto.getRandomValues(new Uint8Array(16)));const d=await derive(pw,salt);
           const code=$('#gcodel').hidden?'':$('#gcode').value.trim();
-          const {r,j}=await call('reset',{method:'POST',body:JSON.stringify({token:resetTok,salt,auth:d.auth,...(code?{code}:{})})});if(j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Could not reset the password');
+          const {r,j}=await call('reset',{method:'POST',body:JSON.stringify({token:resetTok,salt,auth:d.auth,...(code?{code}:{})})});if(!r.ok&&j.twofa){askCode(j);return}if(!r.ok)throw new Error(j.error||'Could not reset the password');
           resetTok='';history.replaceState(null,'',location.pathname+location.search);await afterLogin(j.email,j.token,d.raw,true,j);toast('New password saved. You are signed in.')}
         else if(mode==='set'){if(!temp)throw new Error('Sign in again with your temporary password.');
           if(pw===temp.pw)throw new Error('Pick a password different from the temporary one.');
