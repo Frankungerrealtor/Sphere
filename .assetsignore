@@ -1,5 +1,6 @@
 cloud
 wrangler.jsonc
+wrangler.test.jsonc
 .git
 .assetsignore
 README.md

@@ -1,0 +1,12 @@
+{
+  // TEST ONLY (one sign-in test). A separate copy of Sphere named "sphere-test" with its own empty storage.
+  // People use it through the Deal Manager test at deals-test.../crm/, never directly.
+  // Cloudflare deploy command: npx wrangler deploy -c wrangler.test.jsonc
+  "name": "sphere-test",
+  "main": "cloud/worker.js",
+  "compatibility_date": "2026-11-01",
+  "keep_vars": true,
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }]
+}

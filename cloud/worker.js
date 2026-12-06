@@ -88,7 +88,7 @@ export default {
     }
     if (url.pathname === '/stripe/webhook' && req.method === 'POST') return env.STORE.get(env.STORE.idFromName('main')).fetch(req);
     // Server code and setup notes are not part of the app.
-    if (/^\/(cloud|deploy)\/|^\/(wrangler\.jsonc|SETUP\.md|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
+    if (/^\/(cloud|deploy)\/|^\/(wrangler(\.test)?\.jsonc|SETUP\.md|README\.md)$/.test(url.pathname)) return new Response('Not found', { status: 404 });
     // Frank's own Sphere manages customers from the shared admin console on his Deal Manager, so its old
     // /admin page sends him there. Copies made for others (deploy/build.mjs) don't set ADMIN_URL and keep /admin.
     if (env.ADMIN_URL && /^\/admin(\.html)?\/?$/.test(url.pathname)) return Response.redirect(env.ADMIN_URL, 302);
@@ -101,6 +101,9 @@ export default {
 // so no password or secret is needed. It can do exactly what the owner can do on /admin.html.
 export class Admin extends WorkerEntrypoint {
   async call(action, body) { return this.env.STORE.get(this.env.STORE.idFromName('main')).adminCall(String(action || ''), body || null); }
+  // One sign-in: the Deal Manager has already signed this person in (with its own 2-step code when they have it on)
+  // and asks for a Sphere session for the same email. The Sphere password check value must still match.
+  async sso(body) { return this.env.STORE.get(this.env.STORE.idFromName('main')).sso(body || {}); }
 }
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -255,6 +258,19 @@ export class Store extends DurableObject {
     const req = new Request('https://sphere.internal/api/admin/' + action, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
     let r; try { r = await this.route(req, owner); } catch (e) { console.error(e && e.stack || e); return { status: 500, data: { error: 'Something went wrong in Sphere.' } }; }
     return { status: r.status, data: await r.json().catch(() => ({})) };
+  }
+  // See Admin.sso. verified = the caller checked a 2-step code for this email. If it didn't and the Sphere account has
+  // 2-step sign-in on, the Sphere code is needed (code). Answers none (no Sphere account) or wrong (password differs).
+  async sso(b) {
+    const email = String(b.email || '').trim().toLowerCase(), auth = String(b.auth || ''), k = 'login:' + email;
+    if (!USER_RE.test(email) || !AUTH_RE.test(auth)) return { status: 400, data: { error: 'Bad request.' } };
+    if (this.limited(k, 8, 15)) return { status: 429, data: { error: 'Too many wrong tries. Wait 15 minutes.' } };
+    const u = this.one('SELECT * FROM users WHERE email=?', email);
+    if (!u) return { status: 404, data: { none: true } };
+    if (!same(await sha(u.hsalt + auth), u.hash)) { this.hit(k, 15); return { status: 401, data: { wrong: true, error: 'Your Sphere password is different.' } }; }
+    if (!b.verified) { const stop = await this.need2fa(u, b.code, k); if (stop) return { status: stop.status, data: await stop.json() }; }
+    this.sql.exec('DELETE FROM tries WHERE k=?', k);
+    return { status: 200, data: { token: await this.newSession(email), ...this.info(u) } };
   }
   async route(req, asOwner) {
     if (new URL(req.url).pathname === '/stripe/webhook') return this.stripeWebhook(req);
